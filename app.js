@@ -4,8 +4,32 @@ const { createClient } = supabase;
 const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentUser = null, trades = [], closingId = null;
 const $ = id => document.getElementById(id);
+const pad2=n=>String(n).padStart(2,"0");
+// รูปแบบเวลา: วว/ดด/ปปปป ชช:นน (24 ชม.)
+const fmtDT=d=>`${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const localDate=()=>fmtDT(new Date());
+const DT_HINT="รูปแบบเวลาไม่ถูกต้อง พิมพ์เป็น วว/ดด/ปปปป ชช:นน เช่น 14/12/2026 13:58";
+function parseDT(s){
+ const m=/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec((s||"").trim());
+ if(!m)return new Date(NaN);
+ let [,dd,mo,yy,hh,mi]=m.map(Number);
+ if(yy>2400)yy-=543; // รองรับปี พ.ศ.
+ const d=new Date(yy,mo-1,dd,hh,mi);
+ if(d.getFullYear()!==yy||d.getMonth()!==mo-1||d.getDate()!==dd||d.getHours()!==hh||d.getMinutes()!==mi)return new Date(NaN);
+ return d;
+}
+function maskDT(v){
+ const d=v.replace(/\D/g,"").slice(0,12);let o=d.slice(0,2);
+ if(d.length>2)o+="/"+d.slice(2,4);
+ if(d.length>4)o+="/"+d.slice(4,8);
+ if(d.length>8)o+=" "+d.slice(8,10);
+ if(d.length>10)o+=":"+d.slice(10,12);
+ return o;
+}
+["trade-date","close-date","edit-date","edit-close-date"].forEach(id=>$(id).addEventListener("input",e=>{const v=maskDT(e.target.value);if(v!==e.target.value)e.target.value=v}));
+document.querySelectorAll("[data-now]").forEach(b=>b.onclick=()=>{$(b.dataset.now).value=localDate()});
 const fmt = (n,d=2) => Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
-const localDate = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
+
 $("trade-date").value = localDate();
 
 function authMessage(t){$("auth-message").textContent=t}
@@ -72,8 +96,8 @@ function preview(){
 $("trade-form").onsubmit=async ev=>{
  ev.preventDefault();$("trade-message").textContent="";
  const p=preview();if(!p)return;
- const date=new Date($("trade-date").value);
- if(Number.isNaN(date.getTime())){$("trade-message").textContent="กรุณาระบุวันเวลา";return}
+ const date=parseDT($("trade-date").value);
+ if(Number.isNaN(date.getTime())){$("trade-message").textContent=DT_HINT;return}
  if([0,6].includes(date.getDay())){$("trade-message").textContent="กฎข้อ 7: ไม่อนุญาตให้เปิดรายการใหม่ในวันเสาร์–อาทิตย์";return}
  if(!$("linreg").checked){$("trade-message").textContent="กฎข้อ 2: ต้องยืนยัน LinReg ก่อนบันทึก";return}
  const recent=[...trades].filter(t=>t.status==="CLOSED").sort((a,b)=>new Date(b.closed_at)-new Date(a.closed_at));
@@ -90,7 +114,7 @@ function openDetail(id){
  const t=trades.find(x=>x.id===id);if(!t)return;
  const items=[["1. เหตุผลในการเข้า Order",t.entry_reason||t.notes],["2. สิ่งที่เกิดขึ้น",t.what_happened],["3. สิ่งที่ได้เรียนรู้",t.lessons_learned],["4. สิ่งที่ต้องแก้ไข",t.to_improve]];
  $("detail-title").textContent=t.symbol+" · "+t.side;
- $("detail-body").innerHTML=items.map(([l,v])=>`<div class="detail-item"><h4>${l}</h4><p>${v?esc(v):"—"}</p></div>`).join("");
+ $("detail-body").innerHTML=`<p class="muted">เวลาเข้า: ${new Date(t.opened_at).toLocaleString("th-TH")}${t.closed_at?" · เวลาปิด: "+new Date(t.closed_at).toLocaleString("th-TH"):""}</p>`+items.map(([l,v])=>`<div class="detail-item"><h4>${l}</h4><p>${v?esc(v):"—"}</p></div>`).join("");
  $("detail-modal").classList.remove("hidden");
 }
 $("close-detail").onclick=()=>$("detail-modal").classList.add("hidden");
@@ -116,7 +140,7 @@ $("confirm-delete").onclick=async()=>{
 
 // ---------- แก้ไขบันทึก ----------
 let editingId=null;
-const toLocalInput=iso=>{const d=new Date(iso);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+const toLocalInput=iso=>fmtDT(new Date(iso));
 function openEdit(id){
  const t=trades.find(x=>x.id===id);if(!t)return;
  editingId=id;
@@ -125,6 +149,8 @@ function openEdit(id){
  $("edit-date").value=toLocalInput(t.opened_at);
  $("edit-exit").value=t.exit_price??"";
  $("edit-exit-wrap").classList.toggle("hidden",t.status!=="CLOSED");
+ $("edit-close-wrap").classList.toggle("hidden",t.status!=="CLOSED");
+ $("edit-close-date").value=t.closed_at?toLocalInput(t.closed_at):"";
  $("edit-reason").value=t.entry_reason||t.notes||"";
  $("edit-happened").value=t.what_happened||"";
  $("edit-lessons").value=t.lessons_learned||"";
@@ -141,8 +167,8 @@ $("save-edit").onclick=async()=>{
  if(!symbol){msg("กรุณาระบุ Symbol");return}
  if(!(e>0&&sl>0)||(side==="BUY"?sl>=e:sl<=e)){msg("BUY ต้องมี SL ต่ำกว่า Entry และ SELL ต้องมี SL สูงกว่า Entry");return}
  if(!(risk>0&&risk<=1)){msg("กฎข้อ 5: ความเสี่ยงต้องไม่เกิน 1% ต่อรายการ");return}
- const dateStr=$("edit-date").value,date=new Date(dateStr);
- if(Number.isNaN(date.getTime())){msg("กรุณาระบุวันเวลา");return}
+ const dateStr=$("edit-date").value,date=parseDT(dateStr);
+ if(Number.isNaN(date.getTime())){msg(DT_HINT);return}
  const dateChanged=dateStr!==toLocalInput(t.opened_at);
  if(dateChanged&&[0,6].includes(date.getDay())){msg("กฎข้อ 7: ไม่อนุญาตให้ใช้วันเสาร์–อาทิตย์");return}
  const r=Math.abs(e-sl);
@@ -154,6 +180,10 @@ $("save-edit").onclick=async()=>{
   const exit=Number($("edit-exit").value);
   if(!(exit>0)){msg("กรุณาระบุ Exit Price");return}
   patch.exit_price=exit;
+  const cStr=$("edit-close-date").value,cDate=parseDT(cStr);
+  if(Number.isNaN(cDate.getTime())){msg(DT_HINT);return}
+  if(cDate<(dateChanged?date:new Date(t.opened_at))){msg("เวลาปิดต้องไม่ก่อนเวลาเข้าเทรด");return}
+  if(cStr!==(t.closed_at?toLocalInput(t.closed_at):""))patch.closed_at=cDate.toISOString();
   patch.pnl_r=(side==="BUY"?exit-e:e-exit)/r;
  }
  msg("กำลังบันทึก...");
@@ -161,7 +191,7 @@ $("save-edit").onclick=async()=>{
  if(error){msg("บันทึกไม่สำเร็จ: "+error.message);return}
  $("edit-modal").classList.add("hidden");await loadTrades();
 };
-function openClose(id){closingId=id;$("exit-price").value="";$("what-happened").value="";$("lessons-learned").value="";$("to-improve").value="";$("close-preview").textContent="";$("modal").classList.remove("hidden")}
+function openClose(id){closingId=id;$("exit-price").value="";$("close-date").value=localDate();$("what-happened").value="";$("lessons-learned").value="";$("to-improve").value="";$("close-preview").textContent="";$("modal").classList.remove("hidden")}
 $("cancel-close").onclick=()=>$("modal").classList.add("hidden");
 $("exit-price").oninput=()=>{
  const t=trades.find(x=>x.id===closingId),exit=Number($("exit-price").value);if(!t||!(exit>0))return;
@@ -170,14 +200,17 @@ $("exit-price").oninput=()=>{
 };
 $("confirm-close").onclick=async()=>{
  const t=trades.find(x=>x.id===closingId),exit=Number($("exit-price").value);if(!t||!(exit>0))return;
+ const closeDate=parseDT($("close-date").value);
+ if(Number.isNaN(closeDate.getTime())){$("close-preview").textContent=DT_HINT;return}
+ if(closeDate<new Date(t.opened_at)){$("close-preview").textContent="เวลาปิดต้องไม่ก่อนเวลาเข้าเทรด";return}
  const risk=Math.abs(Number(t.entry_price)-Number(t.stop_price)),move=t.side==="BUY"?exit-Number(t.entry_price):Number(t.entry_price)-exit,pnl=move/risk;
- const {error}=await client.from("trades").update({exit_price:exit,pnl_r:pnl,status:"CLOSED",closed_at:new Date().toISOString(),what_happened:$("what-happened").value.trim(),lessons_learned:$("lessons-learned").value.trim(),to_improve:$("to-improve").value.trim()}).eq("id",closingId);
+ const {error}=await client.from("trades").update({exit_price:exit,pnl_r:pnl,status:"CLOSED",closed_at:closeDate.toISOString(),what_happened:$("what-happened").value.trim(),lessons_learned:$("lessons-learned").value.trim(),to_improve:$("to-improve").value.trim()}).eq("id",closingId);
  if(error){$("close-preview").textContent="ผิดพลาด: "+error.message;return}
  $("modal").classList.add("hidden");await loadTrades();
 };
 $("refresh-btn").onclick=loadTrades;
 $("export-btn").onclick=()=>{
- const cols=["opened_at","symbol","side","entry_price","stop_price","target_price","exit_price","risk_percent","pnl_r","status","created_by_email","entry_reason","what_happened","lessons_learned","to_improve"];
+ const cols=["opened_at","closed_at","symbol","side","entry_price","stop_price","target_price","exit_price","risk_percent","pnl_r","status","created_by_email","entry_reason","what_happened","lessons_learned","to_improve"];
  const csv=[cols.join(","),...trades.map(t=>cols.map(k=>'"'+String(t[k]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="trading-journal.csv";a.click();URL.revokeObjectURL(a.href);
 };

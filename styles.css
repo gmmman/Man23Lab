@@ -17,3 +17,6 @@ td .table-btn+.table-btn{margin-left:6px}
 
 .danger-btn{background:#e5566b;color:#fff}
 .danger-btn:disabled{opacity:.6;cursor:wait}
+
+.now-btn{background:transparent;color:#9db0c9;border:1px solid #33455f;padding:4px 10px;font-size:10px;font-weight:600;align-self:flex-start;margin:2px 0 4px}
+.now-btn:hover{color:#44d9aa;border-color:#32c99b}
