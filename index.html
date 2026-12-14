@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1220" />
+  <title>Trading Journal Pro</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="auth-screen" class="auth-wrap">
+    <section class="auth-card">
+      <div class="brand-mark">TJ</div>
+      <p class="eyebrow">PAPER TRADING WORKSPACE</p>
+      <h1>Trading Journal <span>Pro</span></h1>
+      <p class="muted">พื้นที่บันทึกและวิเคราะห์ผลการเทรดแบบจำลองร่วมกัน</p>
+      <div class="field"><label>อีเมล</label><input id="email" type="email" placeholder="you@example.com" autocomplete="email"></div>
+      <div class="field"><label>รหัสผ่าน</label><input id="password" type="password" placeholder="อย่างน้อย 6 ตัวอักษร" autocomplete="current-password"></div>
+      <div class="auth-actions">
+        <button id="login-btn" class="primary">เข้าสู่ระบบ</button>
+        <button id="signup-btn" class="secondary">สมัครสมาชิก</button>
+      </div>
+      <p id="auth-message" class="message"></p>
+      <p class="tiny">การสมัครและเข้าสู่ระบบใช้ Supabase Auth ข้อมูล Trade Journal เป็นข้อมูลส่วนกลางสำหรับสมาชิกที่เข้าสู่ระบบแล้ว</p>
+    </section>
+  </div>
+
+  <main id="app" class="app hidden">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark small">TJ</div><div><b>TRADING JOURNAL</b><small>PRO WORKSPACE</small></div></div>
+      <nav>
+        <a class="nav-item active" href="#overview">▦ <span>ภาพรวม</span></a>
+        <a class="nav-item" href="#new-trade">＋ <span>บันทึกการเทรด</span></a>
+        <a class="nav-item" href="#history">▤ <span>ประวัติการเทรด</span></a>
+        <a class="nav-item" href="#rules">◎ <span>กฎกลยุทธ์ 8 ข้อ</span></a>
+      </nav>
+      <div class="sidebar-bottom"><span class="status-dot"></span> PAPER MODE ONLY</div>
+    </aside>
+
+    <section class="main-panel">
+      <header class="topbar">
+        <div><p class="eyebrow">TRADING PERFORMANCE</p><h2>ภาพรวมพอร์ตจำลอง</h2></div>
+        <div class="user-area"><span id="user-email"></span><button id="logout-btn" class="secondary compact">ออกจากระบบ</button></div>
+      </header>
+
+      <div class="notice"><b>โหมดจำลองเท่านั้น</b> ระบบนี้ไม่เชื่อมต่อ Exchange, ไม่ใช้ API Key และไม่ส่งคำสั่งซื้อขายเงินจริง</div>
+
+      <section id="overview" class="stats-grid">
+        <article class="stat-card"><span>จำนวนเทรดทั้งหมด</span><strong id="total-trades">0</strong><small>รายการ</small></article>
+        <article class="stat-card"><span>Win Rate</span><strong id="win-rate">0%</strong><small>จากรายการที่ปิดแล้ว</small></article>
+        <article class="stat-card"><span>กำไร / ขาดทุนสุทธิ</span><strong id="net-r">0.00R</strong><small>หน่วย R จำลอง</small></article>
+        <article class="stat-card"><span>Max Drawdown</span><strong id="max-dd">0.00R</strong><small>จาก Equity Curve</small></article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel chart-panel">
+          <div class="panel-heading"><div><p class="eyebrow">ACCOUNT PERFORMANCE</p><h3>Equity Curve</h3></div><span class="pill">CUMULATIVE R</span></div>
+          <div class="chart-wrap"><svg id="equity-chart" viewBox="0 0 700 220" role="img" aria-label="Equity curve"><text x="350" y="110" text-anchor="middle" fill="#8391a8">ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว</text></svg></div>
+        </article>
+        <article class="panel rules-summary" id="rules">
+          <div class="panel-heading"><div><p class="eyebrow">STRATEGY GUARDRAILS</p><h3>กฎเทรด 8 ข้อ</h3></div><span class="pill green">ACTIVE</span></div>
+          <ol>
+            <li>ตรวจจับสัญญาณ Buy / Sell</li>
+            <li>ใช้ Linear Regression (LinReg) ยืนยันสัญญาณ</li>
+            <li>เข้าออเดอร์ที่ราคาปิดแท่งเทียน</li>
+            <li>กำหนด Take Profit ที่ 1.5R</li>
+            <li>จำลอง Stop Loss และบริหารความเสี่ยง 1% ต่อเทรด</li>
+            <li>หยุดเปิดรายการใหม่เมื่อแพ้ติดกัน 3 ครั้ง</li>
+            <li>งดเปิดรายการใหม่ในวันเสาร์–อาทิตย์</li>
+            <li>ติดตาม Win Rate, Drawdown และกำไร/ขาดทุนจำลอง</li>
+          </ol>
+          <p class="tiny">ระบบตรวจสอบวันหยุดสุดสัปดาห์, LinReg confirmation, ระดับ TP และการแพ้ติดกันก่อนบันทึก</p>
+        </article>
+      </section>
+
+      <section id="new-trade" class="panel form-panel">
+        <div class="panel-heading"><div><p class="eyebrow">PAPER TRADE ENTRY</p><h3>บันทึกการเทรดใหม่</h3></div><span class="pill">SIMULATED</span></div>
+        <form id="trade-form">
+          <div class="form-grid">
+            <div class="field"><label>สินทรัพย์ / Symbol</label><input id="symbol" required placeholder="เช่น BTCUSDT"></div>
+            <div class="field"><label>ทิศทาง</label><select id="side"><option value="BUY">BUY / LONG</option><option value="SELL">SELL / SHORT</option></select></div>
+            <div class="field"><label>Entry (ราคาปิดแท่ง)</label><input id="entry" type="number" step="any" min="0" required placeholder="เช่น 95000"></div>
+            <div class="field"><label>Stop Loss</label><input id="stop" type="number" step="any" min="0" required placeholder="ราคา SL"></div>
+            <div class="field"><label>Risk (% ของพอร์ต)</label><input id="risk" type="number" min="0.1" max="1" step="0.1" value="1" required></div>
+            <div class="field"><label>เวลาเข้าเทรด</label><input id="trade-date" type="datetime-local" required></div>
+            <div class="field checkbox-field"><label><input id="linreg" type="checkbox"> LinReg ยืนยันทิศทางแล้ว</label></div>
+            <div class="field"><label>หมายเหตุ / เหตุผลเข้า</label><input id="notes" placeholder="บันทึกแผนและเหตุผล"></div>
+          </div>
+          <div id="trade-preview" class="preview">กรอกราคา Entry และ Stop Loss เพื่อคำนวณ TP 1.5R</div>
+          <div class="form-footer"><p id="trade-message" class="message"></p><button class="primary" type="submit">บันทึก Paper Trade</button></div>
+        </form>
+      </section>
+
+      <section id="history" class="panel history-panel">
+        <div class="panel-heading"><div><p class="eyebrow">SHARED TRADE LOG</p><h3>ประวัติการเทรด</h3></div><div class="history-actions"><button id="export-btn" class="secondary compact">Export CSV</button><button id="refresh-btn" class="secondary compact">รีเฟรช</button></div></div>
+        <div class="table-scroll"><table><thead><tr><th>วันเวลา</th><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP 1.5R</th><th>ผลลัพธ์</th><th>P/L (R)</th><th>ผู้บันทึก</th><th></th></tr></thead><tbody id="trade-rows"><tr><td colspan="10" class="empty">เข้าสู่ระบบเพื่อโหลดข้อมูล</td></tr></tbody></table></div>
+      </section>
+      <footer>Trading Journal Pro · Shared workspace · Simulation only</footer>
+    </section>
+  </main>
+  <div id="modal" class="modal hidden"><div class="modal-card"><h3>ปิดรายการจำลอง</h3><p class="muted">กรอกราคาปิด ระบบจะคำนวณผลลัพธ์เป็นหน่วย R</p><label>Exit Price</label><input id="exit-price" type="number" step="any"><p id="close-preview" class="preview"></p><div class="auth-actions"><button id="confirm-close" class="primary">ยืนยันปิดรายการ</button><button id="cancel-close" class="secondary">ยกเลิก</button></div></div></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
