@@ -54,8 +54,9 @@ function renderChart(points){
 function renderRows(){
  const body=$("trade-rows");
  if(!trades.length){body.innerHTML='<tr><td colspan="10" class="empty">ยังไม่มีรายการ — เริ่มบันทึก Paper Trade รายการแรกได้เลย</td></tr>';return}
- body.innerHTML=trades.map(t=>`<tr><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
+ body.innerHTML=trades.map(t=>`<tr><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td><button class="table-btn" data-detail="${t.id}">รายละเอียด</button>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
  body.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>openClose(b.dataset.close));
+ body.querySelectorAll("[data-detail]").forEach(b=>b.onclick=()=>openDetail(b.dataset.detail));
 }
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function preview(){
@@ -78,12 +79,20 @@ $("trade-form").onsubmit=async ev=>{
  if(streak>=3){$("trade-message").textContent="กฎข้อ 6: แพ้ติดต่อกัน 3 ครั้งแล้ว ระบบหยุดเปิดรายการใหม่";return}
  const risk=Number($("risk").value);
  if(!(risk>0&&risk<=1)){$("trade-message").textContent="กฎข้อ 5: ความเสี่ยงต้องไม่เกิน 1% ต่อรายการ";return}
- const payload={symbol:$("symbol").value.trim().toUpperCase(),side:$("side").value,entry_price:p.e,stop_price:p.sl,target_price:p.tp,risk_percent:risk,linreg_confirmed:true,opened_at:date.toISOString(),notes:$("notes").value.trim(),status:"OPEN",created_by:currentUser.id,created_by_email:currentUser.email};
+ const payload={symbol:$("symbol").value.trim().toUpperCase(),side:$("side").value,entry_price:p.e,stop_price:p.sl,target_price:p.tp,risk_percent:risk,linreg_confirmed:true,opened_at:date.toISOString(),entry_reason:$("entry-reason").value.trim(),status:"OPEN",created_by:currentUser.id,created_by_email:currentUser.email};
  const {error}=await client.from("trades").insert(payload);
  if(error){$("trade-message").textContent="บันทึกไม่สำเร็จ: "+error.message;return}
  $("trade-form").reset();$("risk").value="1";$("trade-date").value=localDate();$("trade-preview").textContent="บันทึกสำเร็จ";await loadTrades();
 };
-function openClose(id){closingId=id;$("exit-price").value="";$("close-preview").textContent="";$("modal").classList.remove("hidden")}
+function openDetail(id){
+ const t=trades.find(x=>x.id===id);if(!t)return;
+ const items=[["1. เหตุผลในการเข้า Order",t.entry_reason||t.notes],["2. สิ่งที่เกิดขึ้น",t.what_happened],["3. สิ่งที่ได้เรียนรู้",t.lessons_learned],["4. สิ่งที่ต้องแก้ไข",t.to_improve]];
+ $("detail-title").textContent=t.symbol+" · "+t.side;
+ $("detail-body").innerHTML=items.map(([l,v])=>`<div class="detail-item"><h4>${l}</h4><p>${v?esc(v):"—"}</p></div>`).join("");
+ $("detail-modal").classList.remove("hidden");
+}
+$("close-detail").onclick=()=>$("detail-modal").classList.add("hidden");
+function openClose(id){closingId=id;$("exit-price").value="";$("what-happened").value="";$("lessons-learned").value="";$("to-improve").value="";$("close-preview").textContent="";$("modal").classList.remove("hidden")}
 $("cancel-close").onclick=()=>$("modal").classList.add("hidden");
 $("exit-price").oninput=()=>{
  const t=trades.find(x=>x.id===closingId),exit=Number($("exit-price").value);if(!t||!(exit>0))return;
@@ -93,13 +102,13 @@ $("exit-price").oninput=()=>{
 $("confirm-close").onclick=async()=>{
  const t=trades.find(x=>x.id===closingId),exit=Number($("exit-price").value);if(!t||!(exit>0))return;
  const risk=Math.abs(Number(t.entry_price)-Number(t.stop_price)),move=t.side==="BUY"?exit-Number(t.entry_price):Number(t.entry_price)-exit,pnl=move/risk;
- const {error}=await client.from("trades").update({exit_price:exit,pnl_r:pnl,status:"CLOSED",closed_at:new Date().toISOString()}).eq("id",closingId);
+ const {error}=await client.from("trades").update({exit_price:exit,pnl_r:pnl,status:"CLOSED",closed_at:new Date().toISOString(),what_happened:$("what-happened").value.trim(),lessons_learned:$("lessons-learned").value.trim(),to_improve:$("to-improve").value.trim()}).eq("id",closingId);
  if(error){$("close-preview").textContent="ผิดพลาด: "+error.message;return}
  $("modal").classList.add("hidden");await loadTrades();
 };
 $("refresh-btn").onclick=loadTrades;
 $("export-btn").onclick=()=>{
- const cols=["opened_at","symbol","side","entry_price","stop_price","target_price","exit_price","risk_percent","pnl_r","status","created_by_email","notes"];
+ const cols=["opened_at","symbol","side","entry_price","stop_price","target_price","exit_price","risk_percent","pnl_r","status","created_by_email","entry_reason","what_happened","lessons_learned","to_improve"];
  const csv=[cols.join(","),...trades.map(t=>cols.map(k=>'"'+String(t[k]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="trading-journal.csv";a.click();URL.revokeObjectURL(a.href);
 };
