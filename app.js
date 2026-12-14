@@ -54,8 +54,9 @@ function renderChart(points){
 function renderRows(){
  const body=$("trade-rows");
  if(!trades.length){body.innerHTML='<tr><td colspan="10" class="empty">ยังไม่มีรายการ — เริ่มบันทึก Paper Trade รายการแรกได้เลย</td></tr>';return}
- body.innerHTML=trades.map(t=>`<tr><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td><button class="table-btn" data-detail="${t.id}">รายละเอียด</button><button class="table-btn" data-edit="${t.id}">แก้ไข</button>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
+ body.innerHTML=trades.map(t=>`<tr><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td><button class="table-btn" data-detail="${t.id}">รายละเอียด</button><button class="table-btn" data-edit="${t.id}">แก้ไข</button><button class="table-btn danger" data-delete="${t.id}">ลบ</button>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
  body.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>openClose(b.dataset.close));
+ body.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>openDelete(b.dataset.delete));
  body.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openEdit(b.dataset.edit));
  body.querySelectorAll("[data-detail]").forEach(b=>b.onclick=()=>openDetail(b.dataset.detail));
 }
@@ -93,6 +94,25 @@ function openDetail(id){
  $("detail-modal").classList.remove("hidden");
 }
 $("close-detail").onclick=()=>$("detail-modal").classList.add("hidden");
+
+
+// ---------- ลบรายการ ----------
+let deletingId=null;
+function openDelete(id){
+ const t=trades.find(x=>x.id===id);if(!t)return;
+ deletingId=id;
+ $("delete-summary").textContent=`${t.symbol} · ${t.side} · ${new Date(t.opened_at).toLocaleString("th-TH")}`;
+ $("delete-message").textContent="";$("confirm-delete").disabled=false;
+ $("delete-modal").classList.remove("hidden");
+}
+$("cancel-delete").onclick=()=>$("delete-modal").classList.add("hidden");
+$("confirm-delete").onclick=async()=>{
+ const btn=$("confirm-delete");btn.disabled=true;
+ const {data,error}=await client.from("trades").delete().eq("id",deletingId).select();
+ if(error){$("delete-message").textContent="ลบไม่สำเร็จ: "+error.message;btn.disabled=false;return}
+ if(!data||!data.length){$("delete-message").textContent="ลบไม่สำเร็จ: ไม่มีสิทธิ์หรือไม่พบรายการ";btn.disabled=false;return}
+ $("delete-modal").classList.add("hidden");await loadTrades();
+};
 
 // ---------- แก้ไขบันทึก ----------
 let editingId=null;

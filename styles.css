@@ -14,3 +14,6 @@ td .table-btn+.table-btn{margin-left:6px}
 .modal-card.wide{width:min(660px,100%)}
 .edit-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0 14px}
 @media(max-width:760px){.edit-grid{grid-template-columns:1fr}}
+
+.danger-btn{background:#e5566b;color:#fff}
+.danger-btn:disabled{opacity:.6;cursor:wait}
