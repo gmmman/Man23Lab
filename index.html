@@ -59,10 +59,8 @@
           <div class="chart-wrap"><svg id="equity-chart" viewBox="0 0 700 220" role="img" aria-label="Equity curve"><text x="350" y="110" text-anchor="middle" fill="#8391a8">ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว</text></svg></div>
         </article>
         <article class="panel rules-summary" id="rules">
-          <div class="panel-heading"><div><h3>กฎเทรด 8 ข้อ</h3></div><span class="pill green">ACTIVE</span></div>
-          <img id="rules-img" class="rules-img" src="rules.jpg" alt="กฎการเข้าออเดอร์ 8 ข้อ" loading="lazy">
-          <p class="tiny rules-hint">แตะที่ภาพเพื่อขยาย</p>
-          <ol>
+          <div class="panel-heading"><div><h3>กฎเทรด 8 ข้อ</h3></div><div class="history-actions"><button id="rules-img-btn" class="secondary compact" type="button">ดูภาพเต็ม</button><span class="pill green">ACTIVE</span></div></div>
+          <div class="rules-list"><ol>
             <li>ตรวจจับสัญญาณ Buy / Sell</li>
             <li>ใช้ Linear Regression (LinReg) ยืนยันสัญญาณ</li>
             <li>เข้าออเดอร์ที่ราคาปิดแท่งเทียน</li>
@@ -73,6 +71,7 @@
             <li>ติดตาม Win Rate, Drawdown และกำไร/ขาดทุนจำลอง</li>
           </ol>
           <p class="tiny">ระบบตรวจสอบวันหยุดสุดสัปดาห์, LinReg confirmation, ระดับ TP และการแพ้ติดกันก่อนบันทึก</p>
+          </div>
         </article>
       </section>
 

@@ -66,17 +66,22 @@ function render(){
  $("net-r").textContent=fmt(s.net)+"R";$("net-r").style.color=s.net>=0?"#3ddc97":"#ff5d73";$("max-dd").textContent=fmt(s.maxDD)+"R";
  renderChart(s.curve);renderRows();
 }
+let lastCurve=[0];
 function renderChart(points){
- const svg=$("equity-chart"),w=700,h=220,pad=22;
- if(points.length<2){svg.innerHTML='<text x="350" y="110" text-anchor="middle" fill="#62748c" font-size="13">ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว</text>';return}
- const min=Math.min(0,...points),max=Math.max(0,...points),range=max-min||1;
- const X=i=>pad+i*(w-2*pad)/(points.length-1),Y=v=>h-pad-((v-min)/range)*(h-2*pad);
+ lastCurve=points;
+ const svg=$("equity-chart"),w=Math.max(320,Math.round(svg.getBoundingClientRect().width)||900),h=w<560?250:360;
+ const padL=56,padR=76,padT=28,padB=30;
+ svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.style.height=h+"px";
+ if(points.length<2){svg.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#62748c" font-size="14">ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว</text>`;return}
+ const min=Math.min(0,...points),max=Math.max(0,...points),span=(max-min)||1,lo=min-span*.08,hi=max+span*.08;
+ const X=i=>padL+i*(w-padL-padR)/(points.length-1),Y=v=>h-padB-((v-lo)/(hi-lo))*(h-padT-padB);
  const coords=points.map((v,i)=>[X(i),Y(v)]);
  const path=coords.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
  const last=points[points.length-1],col=last>=0?"#3ddc97":"#ff5d73",lp=coords[coords.length-1],zeroY=Y(0);
- const grid=[.25,.5,.75].map(f=>{const y=pad+f*(h-2*pad);return `<line x1="${pad}" y1="${y}" x2="${w-pad}" y2="${y}" stroke="#223043" stroke-opacity=".7"/>`}).join("");
- const ly=Math.max(lp[1]-12,24);
- svg.innerHTML=`<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".32"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${pad}" y1="${zeroY}" x2="${w-pad}" y2="${zeroY}" stroke="#62748c" stroke-dasharray="4 5"/><path d="${path} L${lp[0].toFixed(1)},${h-pad} L${pad},${h-pad} Z" fill="url(#eqg)"/><path d="${path}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${lp[0]}" cy="${lp[1]}" r="9" fill="${col}" fill-opacity=".18"/><circle cx="${lp[0]}" cy="${lp[1]}" r="4" fill="${col}"/><text x="${lp[0]-12}" y="${ly}" text-anchor="end" fill="${col}" font-size="12" font-weight="600">${last>0?"+":""}${fmt(last)}R</text><text x="${pad}" y="13" fill="#62748c" font-size="10">${fmt(max)}R</text><text x="${pad}" y="${h-4}" fill="#62748c" font-size="10">${fmt(min)}R</text>`;
+ let grid="";
+ for(let k=0;k<=4;k++){const v=min+span*k/4,y=Y(v);grid+=`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}" stroke="#223043" stroke-opacity=".75"/>`;if(Math.abs(y-zeroY)>14)grid+=`<text x="${padL-10}" y="${(y+4).toFixed(1)}" text-anchor="end" fill="#62748c" font-size="11">${fmt(v)}R</text>`}
+ const dots=points.length<=80?coords.map((p,i)=>`<g><title>${i?"เทรดที่ "+i:"เริ่มต้น"}: ${fmt(points[i])}R</title><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10" fill="transparent"/><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#0f1824" stroke="${col}" stroke-width="2"/></g>`).join(""):"";
+ svg.innerHTML=`<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".34"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w-padR}" y2="${zeroY.toFixed(1)}" stroke="#8696a8" stroke-dasharray="5 5"/><text x="${padL-10}" y="${(zeroY+4).toFixed(1)}" text-anchor="end" fill="#8696a8" font-size="11">0R</text><path d="${path} L${lp[0].toFixed(1)},${h-padB} L${padL},${h-padB} Z" fill="url(#eqg)"/><path d="${path}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="12" fill="${col}" fill-opacity=".2"/><circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="5" fill="${col}"/><text x="${(lp[0]+16).toFixed(1)}" y="${(lp[1]+5).toFixed(1)}" fill="${col}" font-size="14" font-weight="600">${last>0?"+":""}${fmt(last)}R</text><text x="${w-padR}" y="${h-8}" text-anchor="end" fill="#62748c" font-size="11">${points.length-1} เทรดที่ปิดแล้ว</text>`;
 }
 function renderRows(){
  const body=$("trade-rows");
@@ -217,8 +222,9 @@ $("export-btn").onclick=()=>{
  const csv=[cols.join(","),...trades.map(t=>cols.map(k=>'"'+String(t[k]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="trading-journal.csv";a.click();URL.revokeObjectURL(a.href);
 };
-$("rules-img").onclick=()=>$("img-modal").classList.remove("hidden");
+$("rules-img-btn").onclick=()=>$("img-modal").classList.remove("hidden");
 $("img-modal").onclick=()=>$("img-modal").classList.add("hidden");
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"))});
+let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>renderChart(lastCurve),150)});
 const tick=()=>{const el=$("clock");if(el)el.textContent=new Date().toLocaleTimeString("en-GB")+" "+Intl.DateTimeFormat().resolvedOptions().timeZone};tick();setInterval(tick,1000);
 boot();
