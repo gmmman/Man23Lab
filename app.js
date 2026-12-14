@@ -54,8 +54,9 @@ function renderChart(points){
 function renderRows(){
  const body=$("trade-rows");
  if(!trades.length){body.innerHTML='<tr><td colspan="10" class="empty">ยังไม่มีรายการ — เริ่มบันทึก Paper Trade รายการแรกได้เลย</td></tr>';return}
- body.innerHTML=trades.map(t=>`<tr><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td><button class="table-btn" data-detail="${t.id}">รายละเอียด</button>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
+ body.innerHTML=trades.map(t=>`<tr><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td><button class="table-btn" data-detail="${t.id}">รายละเอียด</button><button class="table-btn" data-edit="${t.id}">แก้ไข</button>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
  body.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>openClose(b.dataset.close));
+ body.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openEdit(b.dataset.edit));
  body.querySelectorAll("[data-detail]").forEach(b=>b.onclick=()=>openDetail(b.dataset.detail));
 }
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -92,6 +93,54 @@ function openDetail(id){
  $("detail-modal").classList.remove("hidden");
 }
 $("close-detail").onclick=()=>$("detail-modal").classList.add("hidden");
+
+// ---------- แก้ไขบันทึก ----------
+let editingId=null;
+const toLocalInput=iso=>{const d=new Date(iso);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+function openEdit(id){
+ const t=trades.find(x=>x.id===id);if(!t)return;
+ editingId=id;
+ $("edit-symbol").value=t.symbol;$("edit-side").value=t.side;
+ $("edit-entry").value=t.entry_price;$("edit-stop").value=t.stop_price;$("edit-risk").value=t.risk_percent;
+ $("edit-date").value=toLocalInput(t.opened_at);
+ $("edit-exit").value=t.exit_price??"";
+ $("edit-exit-wrap").classList.toggle("hidden",t.status!=="CLOSED");
+ $("edit-reason").value=t.entry_reason||t.notes||"";
+ $("edit-happened").value=t.what_happened||"";
+ $("edit-lessons").value=t.lessons_learned||"";
+ $("edit-improve").value=t.to_improve||"";
+ $("edit-message").textContent="";
+ $("edit-modal").classList.remove("hidden");
+}
+$("cancel-edit").onclick=()=>$("edit-modal").classList.add("hidden");
+$("save-edit").onclick=async()=>{
+ const msg=m=>{$("edit-message").textContent=m};
+ const t=trades.find(x=>x.id===editingId);if(!t)return;
+ const symbol=$("edit-symbol").value.trim().toUpperCase(),side=$("edit-side").value;
+ const e=Number($("edit-entry").value),sl=Number($("edit-stop").value),risk=Number($("edit-risk").value);
+ if(!symbol){msg("กรุณาระบุ Symbol");return}
+ if(!(e>0&&sl>0)||(side==="BUY"?sl>=e:sl<=e)){msg("BUY ต้องมี SL ต่ำกว่า Entry และ SELL ต้องมี SL สูงกว่า Entry");return}
+ if(!(risk>0&&risk<=1)){msg("กฎข้อ 5: ความเสี่ยงต้องไม่เกิน 1% ต่อรายการ");return}
+ const dateStr=$("edit-date").value,date=new Date(dateStr);
+ if(Number.isNaN(date.getTime())){msg("กรุณาระบุวันเวลา");return}
+ const dateChanged=dateStr!==toLocalInput(t.opened_at);
+ if(dateChanged&&[0,6].includes(date.getDay())){msg("กฎข้อ 7: ไม่อนุญาตให้ใช้วันเสาร์–อาทิตย์");return}
+ const r=Math.abs(e-sl);
+ const patch={symbol,side,entry_price:e,stop_price:sl,target_price:side==="BUY"?e+1.5*r:e-1.5*r,risk_percent:risk,
+  entry_reason:$("edit-reason").value.trim(),what_happened:$("edit-happened").value.trim(),
+  lessons_learned:$("edit-lessons").value.trim(),to_improve:$("edit-improve").value.trim()};
+ if(dateChanged)patch.opened_at=date.toISOString();
+ if(t.status==="CLOSED"){
+  const exit=Number($("edit-exit").value);
+  if(!(exit>0)){msg("กรุณาระบุ Exit Price");return}
+  patch.exit_price=exit;
+  patch.pnl_r=(side==="BUY"?exit-e:e-exit)/r;
+ }
+ msg("กำลังบันทึก...");
+ const {error}=await client.from("trades").update(patch).eq("id",editingId);
+ if(error){msg("บันทึกไม่สำเร็จ: "+error.message);return}
+ $("edit-modal").classList.add("hidden");await loadTrades();
+};
 function openClose(id){closingId=id;$("exit-price").value="";$("what-happened").value="";$("lessons-learned").value="";$("to-improve").value="";$("close-preview").textContent="";$("modal").classList.remove("hidden")}
 $("cancel-close").onclick=()=>$("modal").classList.add("hidden");
 $("exit-price").oninput=()=>{

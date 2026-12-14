@@ -10,3 +10,7 @@
 .detail-item h4{margin:0 0 6px;font-size:12px;color:#44d9aa}
 .detail-item p{margin:0;font-size:13px;line-height:1.6;color:#c4cfdd;white-space:pre-wrap;word-break:break-word}
 td .table-btn+.table-btn{margin-left:6px}
+
+.modal-card.wide{width:min(660px,100%)}
+.edit-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0 14px}
+@media(max-width:760px){.edit-grid{grid-template-columns:1fr}}
