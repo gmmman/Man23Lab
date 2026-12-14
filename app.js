@@ -63,22 +63,25 @@ function getStats(){
 }
 function render(){
  const s=getStats();$("total-trades").textContent=trades.length;$("win-rate").textContent=fmt(s.rate,1)+"%";
- $("net-r").textContent=fmt(s.net)+"R";$("net-r").style.color=s.net>=0?"#4cdbab":"#ff8c9b";$("max-dd").textContent=fmt(s.maxDD)+"R";
+ $("net-r").textContent=fmt(s.net)+"R";$("net-r").style.color=s.net>=0?"#3ddc97":"#ff5d73";$("max-dd").textContent=fmt(s.maxDD)+"R";
  renderChart(s.curve);renderRows();
 }
 function renderChart(points){
  const svg=$("equity-chart"),w=700,h=220,pad=22;
- if(points.length<2){svg.innerHTML='<text x="350" y="110" text-anchor="middle" fill="#8391a8">ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว</text>';return}
+ if(points.length<2){svg.innerHTML='<text x="350" y="110" text-anchor="middle" fill="#62748c" font-size="13">ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว</text>';return}
  const min=Math.min(0,...points),max=Math.max(0,...points),range=max-min||1;
- const coords=points.map((v,i)=>[pad+i*(w-2*pad)/(points.length-1),h-pad-((v-min)/range)*(h-2*pad)]);
- const path=coords.map((p,i)=>(i?"L":"M")+p[0]+","+p[1]).join(" ");
- const zeroY=h-pad-((0-min)/range)*(h-2*pad);
- svg.innerHTML=`<line x1="${pad}" y1="${zeroY}" x2="${w-pad}" y2="${zeroY}" stroke="#34465f" stroke-dasharray="4 5"/><path d="${path}" fill="none" stroke="#39d6a2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="${pad}" y="13" fill="#8192aa" font-size="10">${fmt(max)}R</text><text x="${pad}" y="${h-2}" fill="#8192aa" font-size="10">${fmt(min)}R</text>`;
+ const X=i=>pad+i*(w-2*pad)/(points.length-1),Y=v=>h-pad-((v-min)/range)*(h-2*pad);
+ const coords=points.map((v,i)=>[X(i),Y(v)]);
+ const path=coords.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
+ const last=points[points.length-1],col=last>=0?"#3ddc97":"#ff5d73",lp=coords[coords.length-1],zeroY=Y(0);
+ const grid=[.25,.5,.75].map(f=>{const y=pad+f*(h-2*pad);return `<line x1="${pad}" y1="${y}" x2="${w-pad}" y2="${y}" stroke="#223043" stroke-opacity=".7"/>`}).join("");
+ const ly=Math.max(lp[1]-12,24);
+ svg.innerHTML=`<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".32"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${pad}" y1="${zeroY}" x2="${w-pad}" y2="${zeroY}" stroke="#62748c" stroke-dasharray="4 5"/><path d="${path} L${lp[0].toFixed(1)},${h-pad} L${pad},${h-pad} Z" fill="url(#eqg)"/><path d="${path}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${lp[0]}" cy="${lp[1]}" r="9" fill="${col}" fill-opacity=".18"/><circle cx="${lp[0]}" cy="${lp[1]}" r="4" fill="${col}"/><text x="${lp[0]-12}" y="${ly}" text-anchor="end" fill="${col}" font-size="12" font-weight="600">${last>0?"+":""}${fmt(last)}R</text><text x="${pad}" y="13" fill="#62748c" font-size="10">${fmt(max)}R</text><text x="${pad}" y="${h-4}" fill="#62748c" font-size="10">${fmt(min)}R</text>`;
 }
 function renderRows(){
  const body=$("trade-rows");
  if(!trades.length){body.innerHTML='<tr><td colspan="10" class="empty">ยังไม่มีรายการ — เริ่มบันทึก Paper Trade รายการแรกได้เลย</td></tr>';return}
- body.innerHTML=trades.map(t=>`<tr><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td><button class="table-btn" data-detail="${t.id}">รายละเอียด</button><button class="table-btn" data-edit="${t.id}">แก้ไข</button><button class="table-btn danger" data-delete="${t.id}">ลบ</button>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
+ body.innerHTML=trades.map(t=>`<tr class="r-${t.status==="OPEN"?"open":Number(t.pnl_r)>0?"win":Number(t.pnl_r)<0?"loss":"be"}"><td>${new Date(t.opened_at).toLocaleString("th-TH")}</td><td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side==="BUY"?"buy":"sell"}">${t.side}</span></td><td>${fmt(t.entry_price,4)}</td><td>${fmt(t.stop_price,4)}</td><td>${fmt(t.target_price,4)}</td><td><span class="tag ${t.status==="OPEN"?"open-tag":Number(t.pnl_r)>0?"win":"loss"}">${t.status==="OPEN"?"OPEN":Number(t.pnl_r)>0?"WIN":Number(t.pnl_r)<0?"LOSS":"BREAKEVEN"}</span></td><td>${t.status==="OPEN"?"—":(Number(t.pnl_r)>0?"+":"")+fmt(t.pnl_r)+"R"}</td><td>${esc(t.created_by_email||"สมาชิก")}</td><td><button class="table-btn" data-detail="${t.id}">รายละเอียด</button><button class="table-btn" data-edit="${t.id}">แก้ไข</button><button class="table-btn danger" data-delete="${t.id}">ลบ</button>${t.status==="OPEN"?`<button class="table-btn" data-close="${t.id}">ปิดรายการ</button>`:""}</td></tr>`).join("");
  body.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>openClose(b.dataset.close));
  body.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>openDelete(b.dataset.delete));
  body.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openEdit(b.dataset.edit));
@@ -214,4 +217,5 @@ $("export-btn").onclick=()=>{
  const csv=[cols.join(","),...trades.map(t=>cols.map(k=>'"'+String(t[k]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="trading-journal.csv";a.click();URL.revokeObjectURL(a.href);
 };
+const tick=()=>{const el=$("clock");if(el)el.textContent=new Date().toLocaleTimeString("en-GB")+" "+Intl.DateTimeFormat().resolvedOptions().timeZone};tick();setInterval(tick,1000);
 boot();
