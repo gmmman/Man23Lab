@@ -217,5 +217,8 @@ $("export-btn").onclick=()=>{
  const csv=[cols.join(","),...trades.map(t=>cols.map(k=>'"'+String(t[k]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="trading-journal.csv";a.click();URL.revokeObjectURL(a.href);
 };
+$("rules-img").onclick=()=>$("img-modal").classList.remove("hidden");
+$("img-modal").onclick=()=>$("img-modal").classList.add("hidden");
+document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"))});
 const tick=()=>{const el=$("clock");if(el)el.textContent=new Date().toLocaleTimeString("en-GB")+" "+Intl.DateTimeFormat().resolvedOptions().timeZone};tick();setInterval(tick,1000);
 boot();
