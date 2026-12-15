@@ -2,7 +2,7 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 const { createClient } = supabase;
 const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-let currentUser = null, trades = [], closingId = null;
+let currentUser = null, trades = [], closingId = null, portfolio = null, portfolioError = "";
 const $ = id => document.getElementById(id);
 const pad2=n=>String(n).padStart(2,"0");
 // รูปแบบเวลา: วว/ดด/ปปปป ชช:นน (24 ชม.)
@@ -48,7 +48,7 @@ $("logout-btn").onclick=async()=>{await client.auth.signOut();location.reload()}
 client.auth.onAuthStateChange((_event,session)=>{if(session) startApp(session.user); else showAuth()});
 async function boot(){const {data:{session}}=await client.auth.getSession(); if(session) startApp(session.user); else showAuth()}
 function showAuth(){$("auth-screen").classList.remove("hidden");$("app").classList.add("hidden")}
-async function startApp(user){currentUser=user;$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-email").textContent=user.email;await loadTrades();subscribe()}
+async function startApp(user){currentUser=user;$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-email").textContent=user.email;await loadPortfolio();await loadTrades();subscribe()}
 async function loadTrades(){
   const {data,error}=await client.from("trades").select("*").order("opened_at",{ascending:false});
   if(error){$("trade-message").textContent="โหลดข้อมูลไม่สำเร็จ: "+error.message;return}
@@ -58,31 +58,91 @@ function subscribe(){client.channel("shared-trades").on("postgres_changes",{even
 function getStats(){
  const closed=trades.filter(t=>t.status==="CLOSED"), wins=closed.filter(t=>Number(t.pnl_r)>0).length;
  let equity=0,peak=0,maxDD=0; const curve=[0];
- [...closed].reverse().forEach(t=>{equity+=Number(t.pnl_r);peak=Math.max(peak,equity);maxDD=Math.max(maxDD,peak-equity);curve.push(equity)});
+ [...closed].sort((x,y)=>new Date(x.closed_at||x.opened_at)-new Date(y.closed_at||y.opened_at)).forEach(t=>{equity+=Number(t.pnl_r);peak=Math.max(peak,equity);maxDD=Math.max(maxDD,peak-equity);curve.push(equity)});
  return {closed,wins,rate:closed.length?wins/closed.length*100:0,net:closed.reduce((s,t)=>s+Number(t.pnl_r),0),maxDD,curve};
 }
 function render(){
  const s=getStats();$("total-trades").textContent=trades.length;$("win-rate").textContent=fmt(s.rate,1)+"%";
  $("net-r").textContent=fmt(s.net)+"R";$("net-r").style.color=s.net>=0?"#3ddc97":"#ff5d73";$("max-dd").textContent=fmt(s.maxDD)+"R";
- renderChart(s.curve);renderRows();
+ renderChart(s.curve);renderPortfolio();renderRows();
 }
-let lastCurve=[0];
-function renderChart(points){
- lastCurve=points;
- const svg=$("equity-chart"),w=Math.max(320,Math.round(svg.getBoundingClientRect().width)||900),h=w<560?250:360;
- const padL=56,padR=76,padT=28,padB=30;
+let lastCurve=[0],lastBal=null;
+function drawChart(id,points,base,o){
+ const svg=$(id),w=Math.max(320,Math.round(svg.getBoundingClientRect().width)||900),h=w<560?250:360;
+ const padL=o.padL||56,padR=o.padR||76,padT=28,padB=30;
  svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.style.height=h+"px";
- if(points.length<2){svg.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#62748c" font-size="14">ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว</text>`;return}
- const min=Math.min(0,...points),max=Math.max(0,...points),span=(max-min)||1,lo=min-span*.08,hi=max+span*.08;
+ if(points.length<2){svg.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#62748c" font-size="14">${o.empty}</text>`;return}
+ const min=Math.min(base,...points),max=Math.max(base,...points),span=(max-min)||1,lo=min-span*.08,hi=max+span*.08;
  const X=i=>padL+i*(w-padL-padR)/(points.length-1),Y=v=>h-padB-((v-lo)/(hi-lo))*(h-padT-padB);
  const coords=points.map((v,i)=>[X(i),Y(v)]);
  const path=coords.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
- const last=points[points.length-1],col=last>=0?"#3ddc97":"#ff5d73",lp=coords[coords.length-1],zeroY=Y(0);
+ const last=points[points.length-1],col=last>=base?"#3ddc97":"#ff5d73",lp=coords[coords.length-1],baseY=Y(base),gid="g-"+id;
  let grid="";
- for(let k=0;k<=4;k++){const v=min+span*k/4,y=Y(v);grid+=`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}" stroke="#223043" stroke-opacity=".75"/>`;if(Math.abs(y-zeroY)>14)grid+=`<text x="${padL-10}" y="${(y+4).toFixed(1)}" text-anchor="end" fill="#62748c" font-size="11">${fmt(v)}R</text>`}
- const dots=points.length<=80?coords.map((p,i)=>`<g><title>${i?"เทรดที่ "+i:"เริ่มต้น"}: ${fmt(points[i])}R</title><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10" fill="transparent"/><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#0f1824" stroke="${col}" stroke-width="2"/></g>`).join(""):"";
- svg.innerHTML=`<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".34"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w-padR}" y2="${zeroY.toFixed(1)}" stroke="#8696a8" stroke-dasharray="5 5"/><text x="${padL-10}" y="${(zeroY+4).toFixed(1)}" text-anchor="end" fill="#8696a8" font-size="11">0R</text><path d="${path} L${lp[0].toFixed(1)},${h-padB} L${padL},${h-padB} Z" fill="url(#eqg)"/><path d="${path}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="12" fill="${col}" fill-opacity=".2"/><circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="5" fill="${col}"/><text x="${(lp[0]+16).toFixed(1)}" y="${(lp[1]+5).toFixed(1)}" fill="${col}" font-size="14" font-weight="600">${last>0?"+":""}${fmt(last)}R</text><text x="${w-padR}" y="${h-8}" text-anchor="end" fill="#62748c" font-size="11">${points.length-1} เทรดที่ปิดแล้ว</text>`;
+ for(let k=0;k<=4;k++){const v=min+span*k/4,y=Y(v);grid+=`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}" stroke="#223043" stroke-opacity=".75"/>`;if(Math.abs(y-baseY)>14)grid+=`<text x="${padL-10}" y="${(y+4).toFixed(1)}" text-anchor="end" fill="#62748c" font-size="11">${o.axis(v)}</text>`}
+ const dots=points.length<=80?coords.map((p,i)=>`<g><title>${o.tip(i,points[i])}</title><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10" fill="transparent"/><circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#0f1824" stroke="${col}" stroke-width="2"/></g>`).join(""):"";
+ svg.innerHTML=`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".34"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${padL}" y1="${baseY.toFixed(1)}" x2="${w-padR}" y2="${baseY.toFixed(1)}" stroke="#8696a8" stroke-dasharray="5 5"/><text x="${padL-10}" y="${(baseY+4).toFixed(1)}" text-anchor="end" fill="#8696a8" font-size="11">${o.baseLabel}</text><path d="${path} L${lp[0].toFixed(1)},${h-padB} L${padL},${h-padB} Z" fill="url(#${gid})"/><path d="${path}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="12" fill="${col}" fill-opacity=".2"/><circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="5" fill="${col}"/><text x="${(lp[0]+16).toFixed(1)}" y="${(lp[1]+5).toFixed(1)}" fill="${col}" font-size="14" font-weight="600">${o.last(last)}</text><text x="${w-padR}" y="${h-8}" text-anchor="end" fill="#62748c" font-size="11">${points.length-1} เทรดที่ปิดแล้ว</text>`;
 }
+function renderChart(points){
+ lastCurve=points;
+ drawChart("equity-chart",points,0,{empty:"ยังไม่มีข้อมูลการเทรดที่ปิดแล้ว",baseLabel:"0R",axis:v=>fmt(v)+"R",last:v=>(v>0?"+":"")+fmt(v)+"R",tip:(i,v)=>(i?"เทรดที่ "+i:"เริ่มต้น")+": "+fmt(v)+"R"});
+}
+function renderBalanceChart(){
+ if(!lastBal)return;
+ const {cap,curve,cur}=lastBal,big=Math.max(...curve)>=1000;
+ drawChart("balance-chart",curve,cap,{padL:big?72:60,padR:120,empty:"ยังไม่มีเทรดที่ปิดแล้ว กราฟยอดพอร์ตจะแสดงเมื่อมีรายการปิด",baseLabel:"เริ่มต้น",axis:v=>fmt(v,big?0:2),last:v=>fmt(v)+" "+cur,tip:(i,v)=>(i?"เทรดที่ "+i:"เงินทุนเริ่มต้น")+": "+fmt(v)+" "+cur});
+}
+
+// ---------- เงินทุนและการเติบโตของพอร์ต ----------
+function getPortfolio(){
+ if(!portfolio)return null;
+ const cap=Number(portfolio.initial_capital);if(!(cap>0))return null;
+ const closed=trades.filter(t=>t.status==="CLOSED").sort((x,y)=>new Date(x.closed_at||x.opened_at)-new Date(y.closed_at||y.opened_at));
+ let bal=cap,peak=cap,maxDD=0;const curve=[cap];
+ closed.forEach(t=>{bal=bal*(1+Number(t.pnl_r)*Number(t.risk_percent)/100);curve.push(bal);peak=Math.max(peak,bal);maxDD=Math.max(maxDD,(peak-bal)/peak*100)});
+ return {cap,bal,pl:bal-cap,ret:(bal/cap-1)*100,maxDD,curve,cur:portfolio.currency||"USD"};
+}
+function moneyHint(){
+ const p=getPortfolio();if(!p)return "";
+ const pct=Number($("risk").value)||1,r=p.bal*pct/100;
+ return ` · ยอดพอร์ต ${fmt(p.bal)} ${p.cur} → เสี่ยง ≈ ${fmt(r)} ${p.cur} / เป้าหมาย 1.5R ≈ +${fmt(r*1.5)} ${p.cur}`;
+}
+function renderPortfolio(){
+ const empty=$("portfolio-empty"),body=$("portfolio-body"),p=getPortfolio();
+ if(!p){
+  empty.classList.remove("hidden");body.classList.add("hidden");lastBal=null;$("pf-cur-pill").textContent="—";
+  $("portfolio-empty-text").textContent=portfolioError?"โหลดข้อมูลเงินทุนไม่สำเร็จ: "+portfolioError+" (ถ้าเพิ่งเพิ่มฟีเจอร์นี้ ให้รันไฟล์ add-portfolio.sql ใน Supabase ก่อน)":"ยังไม่ได้ตั้งค่าเงินทุน ใส่เงินทุนเริ่มต้นเพื่อติดตามการเติบโตของพอร์ตเป็นจำนวนเงิน และดูว่าแต่ละเทรดเสี่ยงเท่าไรตอนบันทึก";
+  return;
+ }
+ empty.classList.add("hidden");body.classList.remove("hidden");
+ const up=p.bal>=p.cap,col=up?"#3ddc97":"#ff5d73";
+ $("pf-cur-pill").textContent=p.cur;
+ $("pf-initial").textContent=fmt(p.cap);$("pf-initial-sub").textContent="สกุลเงิน "+p.cur;
+ $("pf-balance").textContent=fmt(p.bal);$("pf-balance").style.color=col;
+ $("pf-pl").textContent=(p.pl>0?"+":"")+fmt(p.pl)+" "+p.cur;$("pf-pl").style.color=col;
+ $("pf-ret").textContent=(p.ret>0?"+":"")+fmt(p.ret)+"% ของเงินทุนเริ่มต้น";
+ $("pf-dd").textContent=fmt(p.maxDD)+"%";
+ lastBal={cap:p.cap,curve:p.curve,cur:p.cur};renderBalanceChart();
+}
+async function loadPortfolio(){
+ const {data,error}=await client.from("portfolio_settings").select("*").eq("id",1).maybeSingle();
+ portfolioError=error?error.message:"";portfolio=error?null:data;render();
+}
+function openCapital(){
+ $("capital-input").value=portfolio?portfolio.initial_capital:"";
+ $("capital-currency").value=(portfolio&&portfolio.currency)||"USD";
+ $("capital-message").textContent="";$("capital-modal").classList.remove("hidden");
+}
+$("capital-btn").onclick=openCapital;$("capital-empty-btn").onclick=openCapital;
+$("cancel-capital").onclick=()=>$("capital-modal").classList.add("hidden");
+$("save-capital").onclick=async()=>{
+ const v=Number($("capital-input").value),cur=$("capital-currency").value;
+ if(!(v>0)){$("capital-message").textContent="กรุณาระบุเงินทุนเริ่มต้นที่มากกว่า 0";return}
+ $("capital-message").textContent="กำลังบันทึก...";
+ const {error}=await client.from("portfolio_settings").upsert({id:1,initial_capital:v,currency:cur,updated_at:new Date().toISOString(),updated_by:currentUser.id});
+ if(error){$("capital-message").textContent="บันทึกไม่สำเร็จ: "+error.message;return}
+ $("capital-modal").classList.add("hidden");await loadPortfolio();
+};
+
 function renderRows(){
  const body=$("trade-rows");
  if(!trades.length){body.innerHTML='<tr><td colspan="10" class="empty">ยังไม่มีรายการ — เริ่มบันทึก Paper Trade รายการแรกได้เลย</td></tr>';return}
@@ -97,7 +157,7 @@ function preview(){
  const e=Number($("entry").value),sl=Number($("stop").value),side=$("side").value;
  if(!(e>0&&sl>0)||(side==="BUY"?sl>=e:sl<=e)){$("trade-preview").textContent="ตรวจสอบ Entry และ SL: BUY ต้องมี SL ต่ำกว่า Entry และ SELL ต้องมี SL สูงกว่า Entry";return}
  const risk=Math.abs(e-sl),tp=side==="BUY"?e+1.5*risk:e-1.5*risk;
- $("trade-preview").textContent=`ระยะความเสี่ยง ${fmt(risk,4)} · Take Profit 1.5R = ${fmt(tp,4)} · ความเสี่ยงพอร์ต ${$("risk").value||1}%`;
+ $("trade-preview").textContent=`ระยะความเสี่ยง ${fmt(risk,4)} · Take Profit 1.5R = ${fmt(tp,4)} · ความเสี่ยงพอร์ต ${$("risk").value||1}%`+moneyHint();
  return {e,sl,tp};
 }
 ["entry","stop","side","risk"].forEach(id=>$(id).addEventListener("input",preview));
@@ -225,6 +285,6 @@ $("export-btn").onclick=()=>{
 $("rules-img-btn").onclick=()=>$("img-modal").classList.remove("hidden");
 $("img-modal").onclick=()=>$("img-modal").classList.add("hidden");
 document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll(".modal").forEach(m=>m.classList.add("hidden"))});
-let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>renderChart(lastCurve),150)});
+let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{renderChart(lastCurve);renderBalanceChart()},150)});
 const tick=()=>{const el=$("clock");if(el)el.textContent=new Date().toLocaleTimeString("en-GB")+" "+Intl.DateTimeFormat().resolvedOptions().timeZone};tick();setInterval(tick,1000);
 boot();

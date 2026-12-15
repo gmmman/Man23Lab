@@ -230,3 +230,12 @@ footer{text-align:center;color:var(--mute);font-size:12px;padding:18px}
 @media(max-width:1100px){
   .rules-summary{background:linear-gradient(rgba(10,15,22,.93),rgba(10,15,22,.93)),url("rules.jpg") center/cover no-repeat,var(--panel);min-height:0}
 }
+
+/* Portfolio / capital */
+.portfolio-panel .stat-card{background:var(--panel-2)}
+.portfolio-panel .stat-card strong{font-size:30px;overflow-wrap:anywhere}
+.portfolio-panel .stats-grid{margin-bottom:18px}
+.portfolio-empty{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:6px 0}
+.portfolio-empty p{margin:0;font-size:14px;line-height:1.6;max-width:640px}
+.modal-card select{width:100%;background:var(--field);color:var(--text);border:1px solid var(--rule);border-radius:3px;padding:11px 12px;margin:8px 0 12px;font:inherit;outline:none}
+.modal-card select:focus{border-color:var(--brass);box-shadow:0 0 0 3px rgba(217,164,65,.14)}
