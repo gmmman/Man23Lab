@@ -62,7 +62,7 @@ function getStats(){
  return {closed,wins,rate:closed.length?wins/closed.length*100:0,net:closed.reduce((s,t)=>s+netR(t),0),maxDD,curve};
 }
 function render(){
- const s=getStats();$("total-trades").textContent=trades.length;$("win-rate").textContent=fmt(s.rate,1)+"%";
+ recomputeCosts();const s=getStats();$("total-trades").textContent=trades.length;$("win-rate").textContent=fmt(s.rate,1)+"%";
  $("net-r").textContent=fmt(s.net)+"R";$("net-r").style.color=s.net>=0?"#3ddc97":"#ff5d73";$("max-dd").textContent=fmt(s.maxDD)+"R";
  renderChart(s.curve);renderPortfolio();renderRows();
 }
@@ -92,22 +92,31 @@ function renderBalanceChart(){
  drawChart("balance-chart",curve,cap,{padL:big?72:60,padR:120,empty:"ยังไม่มีเทรดที่ปิดแล้ว กราฟยอดพอร์ตจะแสดงเมื่อมีรายการปิด",baseLabel:"เริ่มต้น",axis:v=>fmt(v,big?0:2),last:v=>fmt(v)+" "+cur,tip:(i,v)=>(i?"เทรดที่ "+i:"เงินทุนเริ่มต้น")+": "+fmt(v)+" "+cur});
 }
 
-// ---------- ต้นทุนเทรด (ค่าธรรมเนียม + Slippage) ----------
-// ต้นทุนรวม = 2 ฝั่ง x (ค่าธรรมเนียม% + Slippage%) ของมูลค่าสถานะ  แปลงเป็นหน่วย R ด้วย Entry / ระยะ SL
-function costRFrom(entry,stop,fee,slip){
- const e=Number(entry),d=Math.abs(e-Number(stop));
- if(!(e>0&&d>0))return 0;
- return 2*((Number(fee)||0)+(Number(slip)||0))/100*e/d;
+// ---------- Fee (ตัวเงิน) ----------
+// Fee ของแต่ละเทรดเป็นจำนวนเงิน หักจากยอดพอร์ตโดยตรง
+// แปลงเป็นหน่วย R = Fee / (ยอดพอร์ตก่อนเทรดนั้น x Risk%)  จึงต้องตั้งค่าเงินทุนไว้
+let costMap=new Map();
+function recomputeCosts(){
+ costMap=new Map();
+ if(!portfolio||!(Number(portfolio.initial_capital)>0))return;
+ let bal=Number(portfolio.initial_capital);
+ trades.filter(t=>t.status==="CLOSED").sort((x,y)=>new Date(x.closed_at||x.opened_at)-new Date(y.closed_at||y.opened_at)).forEach(t=>{
+  const risk=bal*Number(t.risk_percent)/100,c=risk>0?(Number(t.fee_amount)||0)/risk:0;
+  costMap.set(t.id,c);
+  bal=bal+(Number(t.pnl_r)-c)*risk;
+ });
 }
-const costR=t=>costRFrom(t.entry_price,t.stop_price,t.fee_percent,t.slippage_percent);
+const costR=t=>costMap.get(t.id)||0;
 const netR=t=>Number(t.pnl_r)-costR(t);
-function costHint(e,sl){
- const c=costRFrom(e,sl,$("fee").value,$("slip").value);
- return c>0?` · ต้นทุน ≈ ${fmt(c)}R (TP สุทธิ ≈ ${fmt(1.5-c)}R)`:"";
+function costHint(){
+ const fee=Number($("fee").value)||0;if(!(fee>0))return "";
+ const p=getPortfolio();
+ if(!p)return ` · Fee ${fmt(fee)} (ตั้งค่าเงินทุนเพื่อให้ระบบคำนวณผลสุทธิ)`;
+ const r=p.bal*(Number($("risk").value)||1)/100,c=r>0?fee/r:0;
+ return ` · Fee ${fmt(fee)} ${p.cur} ≈ ${fmt(c)}R (TP สุทธิ ≈ ${fmt(1.5-c)}R)`;
 }
 function applyDefaults(){
- $("fee").value=(portfolio&&portfolio.default_fee_percent)??0;
- $("slip").value=(portfolio&&portfolio.default_slippage_percent)??0;
+ $("fee").placeholder=portfolio?"0.00 "+portfolio.currency:"0.00";
 }
 
 // ---------- เงินทุนและการเติบโตของพอร์ต ----------
@@ -115,14 +124,14 @@ function getPortfolio(){
  if(!portfolio)return null;
  const cap=Number(portfolio.initial_capital);if(!(cap>0))return null;
  const closed=trades.filter(t=>t.status==="CLOSED").sort((x,y)=>new Date(x.closed_at||x.opened_at)-new Date(y.closed_at||y.opened_at));
- let bal=cap,gross=cap,peak=cap,maxDD=0;const curve=[cap];
- closed.forEach(t=>{bal=bal*(1+netR(t)*Number(t.risk_percent)/100);gross=gross*(1+Number(t.pnl_r)*Number(t.risk_percent)/100);curve.push(bal);peak=Math.max(peak,bal);maxDD=Math.max(maxDD,(peak-bal)/peak*100)});
- return {cap,bal,gross,pl:bal-cap,ret:(bal/cap-1)*100,maxDD,curve,cur:portfolio.currency||"USD"};
+ let bal=cap,gross=cap,fees=0,peak=cap,maxDD=0;const curve=[cap];
+ closed.forEach(t=>{fees+=Number(t.fee_amount)||0;bal=bal*(1+netR(t)*Number(t.risk_percent)/100);gross=gross*(1+Number(t.pnl_r)*Number(t.risk_percent)/100);curve.push(bal);peak=Math.max(peak,bal);maxDD=Math.max(maxDD,(peak-bal)/peak*100)});
+ return {cap,bal,gross,fees,pl:bal-cap,ret:(bal/cap-1)*100,maxDD,curve,cur:portfolio.currency||"USD"};
 }
-function moneyHint(c=0){
+function moneyHint(){
  const p=getPortfolio();if(!p)return "";
- const pct=Number($("risk").value)||1,r=p.bal*pct/100;
- return ` · ยอดพอร์ต ${fmt(p.bal)} ${p.cur} → เสี่ยง ≈ ${fmt(r)} ${p.cur} / เป้าหมาย 1.5R ≈ +${fmt(r*1.5)} ${p.cur}${c>0?" / ต้นทุน ≈ "+fmt(r*c)+" "+p.cur:""}`;
+ const r=p.bal*(Number($("risk").value)||1)/100;
+ return ` · ยอดพอร์ต ${fmt(p.bal)} ${p.cur} → เสี่ยง ≈ ${fmt(r)} ${p.cur} / เป้าหมาย 1.5R ≈ +${fmt(r*1.5)} ${p.cur}`;
 }
 function renderPortfolio(){
  const empty=$("portfolio-empty"),body=$("portfolio-body"),p=getPortfolio();
@@ -139,8 +148,7 @@ function renderPortfolio(){
  $("pf-pl").textContent=(p.pl>0?"+":"")+fmt(p.pl)+" "+p.cur;$("pf-pl").style.color=col;
  $("pf-ret").textContent=(p.ret>0?"+":"")+fmt(p.ret)+"% ของเงินทุนเริ่มต้น";
  $("pf-dd").textContent=fmt(p.maxDD)+"%";
- const cost=p.gross-p.bal;
- $("pf-cost").textContent=cost>0.005?`ต้นทุนเทรดสะสม (ค่าธรรมเนียม + Slippage) ≈ ${fmt(cost)} ${p.cur} · ถ้าไม่มีต้นทุน ยอดพอร์ตจะเป็น ${fmt(p.gross)} ${p.cur}`:"ยังไม่มีต้นทุนในผลลัพธ์ ตั้งค่าค่าธรรมเนียมและ Slippage ที่ปุ่ม “ตั้งค่าเงินทุนและต้นทุน” เพื่อให้ตัวเลขตรงความจริงมากขึ้น";
+ $("pf-cost").textContent=p.fees>0?`Fee สะสม ${fmt(p.fees)} ${p.cur} · ถ้าไม่มี Fee ยอดพอร์ตจะเป็น ${fmt(p.gross)} ${p.cur}`:"ยังไม่มี Fee ในผลลัพธ์ ใส่ Fee ของแต่ละเทรดตอนบันทึกหรือปิดรายการ เพื่อให้ยอดพอร์ตตรงกับเงินจริง";
  lastBal={cap:p.cap,curve:p.curve,cur:p.cur};renderBalanceChart();
 }
 async function loadPortfolio(){
@@ -150,18 +158,15 @@ async function loadPortfolio(){
 function openCapital(){
  $("capital-input").value=portfolio?portfolio.initial_capital:"";
  $("capital-currency").value=(portfolio&&portfolio.currency)||"USD";
- $("capital-fee").value=(portfolio&&portfolio.default_fee_percent)??0;$("capital-slip").value=(portfolio&&portfolio.default_slippage_percent)??0;
  $("capital-message").textContent="";$("capital-modal").classList.remove("hidden");
 }
 $("capital-btn").onclick=openCapital;$("capital-empty-btn").onclick=openCapital;
 $("cancel-capital").onclick=()=>$("capital-modal").classList.add("hidden");
 $("save-capital").onclick=async()=>{
  const v=Number($("capital-input").value),cur=$("capital-currency").value;
- const fee=Number($("capital-fee").value||0),slip=Number($("capital-slip").value||0);
  if(!(v>0)){$("capital-message").textContent="กรุณาระบุเงินทุนเริ่มต้นที่มากกว่า 0";return}
- if(!(fee>=0&&fee<=5&&slip>=0&&slip<=5)){$("capital-message").textContent="ค่าธรรมเนียมและ Slippage ต้องอยู่ระหว่าง 0–5% ต่อฝั่ง";return}
  $("capital-message").textContent="กำลังบันทึก...";
- const {error}=await client.from("portfolio_settings").upsert({id:1,initial_capital:v,currency:cur,default_fee_percent:fee,default_slippage_percent:slip,updated_at:new Date().toISOString(),updated_by:currentUser.id});
+ const {error}=await client.from("portfolio_settings").upsert({id:1,initial_capital:v,currency:cur,updated_at:new Date().toISOString(),updated_by:currentUser.id});
  if(error){$("capital-message").textContent="บันทึกไม่สำเร็จ: "+error.message;return}
  $("capital-modal").classList.add("hidden");await loadPortfolio();
 };
@@ -180,10 +185,10 @@ function preview(){
  const e=Number($("entry").value),sl=Number($("stop").value),side=$("side").value;
  if(!(e>0&&sl>0)||(side==="BUY"?sl>=e:sl<=e)){$("trade-preview").textContent="ตรวจสอบ Entry และ SL: BUY ต้องมี SL ต่ำกว่า Entry และ SELL ต้องมี SL สูงกว่า Entry";return}
  const risk=Math.abs(e-sl),tp=side==="BUY"?e+1.5*risk:e-1.5*risk;
- $("trade-preview").textContent=`ระยะความเสี่ยง ${fmt(risk,4)} · Take Profit 1.5R = ${fmt(tp,4)} · ความเสี่ยงพอร์ต ${$("risk").value||1}%`+costHint(e,sl)+moneyHint(costRFrom(e,sl,$("fee").value,$("slip").value));
+ $("trade-preview").textContent=`ระยะความเสี่ยง ${fmt(risk,4)} · Take Profit 1.5R = ${fmt(tp,4)} · ความเสี่ยงพอร์ต ${$("risk").value||1}%`+costHint()+moneyHint();
  return {e,sl,tp};
 }
-["entry","stop","side","risk","fee","slip"].forEach(id=>$(id).addEventListener("input",preview));
+["entry","stop","side","risk","fee"].forEach(id=>$(id).addEventListener("input",preview));
 $("trade-form").onsubmit=async ev=>{
  ev.preventDefault();$("trade-message").textContent="";
  const p=preview();if(!p)return;
@@ -196,9 +201,9 @@ $("trade-form").onsubmit=async ev=>{
  if(streak>=3){$("trade-message").textContent="กฎข้อ 6: แพ้ติดต่อกัน 3 ครั้งแล้ว ระบบหยุดเปิดรายการใหม่";return}
  const risk=Number($("risk").value);
  if(!(risk>0&&risk<=1)){$("trade-message").textContent="กฎข้อ 5: ความเสี่ยงต้องไม่เกิน 1% ต่อรายการ";return}
- const fee=Number($("fee").value),slip=Number($("slip").value);
- if(!(fee>=0&&fee<=5&&slip>=0&&slip<=5)){$("trade-message").textContent="ค่าธรรมเนียมและ Slippage ต้องอยู่ระหว่าง 0–5% ต่อฝั่ง";return}
- const payload={symbol:$("symbol").value.trim().toUpperCase(),side:$("side").value,entry_price:p.e,stop_price:p.sl,target_price:p.tp,risk_percent:risk,fee_percent:fee,slippage_percent:slip,linreg_confirmed:true,opened_at:date.toISOString(),entry_reason:$("entry-reason").value.trim(),status:"OPEN",created_by:currentUser.id,created_by_email:currentUser.email};
+ const fee=Number($("fee").value||0);
+ if(!(fee>=0)){$("trade-message").textContent="Fee ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป";return}
+ const payload={symbol:$("symbol").value.trim().toUpperCase(),side:$("side").value,entry_price:p.e,stop_price:p.sl,target_price:p.tp,risk_percent:risk,fee_amount:fee,linreg_confirmed:true,opened_at:date.toISOString(),entry_reason:$("entry-reason").value.trim(),status:"OPEN",created_by:currentUser.id,created_by_email:currentUser.email};
  const {error}=await client.from("trades").insert(payload);
  if(error){$("trade-message").textContent="บันทึกไม่สำเร็จ: "+error.message;return}
  $("trade-form").reset();$("risk").value="1";$("trade-date").value=localDate();applyDefaults();$("trade-preview").textContent="บันทึกสำเร็จ";await loadTrades();
@@ -207,7 +212,7 @@ function openDetail(id){
  const t=trades.find(x=>x.id===id);if(!t)return;
  const items=[["1. เหตุผลในการเข้า Order",t.entry_reason||t.notes],["2. สิ่งที่เกิดขึ้น",t.what_happened],["3. สิ่งที่ได้เรียนรู้",t.lessons_learned],["4. สิ่งที่ต้องแก้ไข",t.to_improve]];
  $("detail-title").textContent=t.symbol+" · "+t.side;
- $("detail-body").innerHTML=`<p class="muted">เวลาเข้า: ${new Date(t.opened_at).toLocaleString("th-TH")}${t.closed_at?" · เวลาปิด: "+new Date(t.closed_at).toLocaleString("th-TH"):""}<br>ต้นทุนต่อฝั่ง: ค่าธรรมเนียม ${fmt(t.fee_percent||0,3)}% + Slippage ${fmt(t.slippage_percent||0,3)}% ≈ ${fmt(costR(t))}R${t.status==="CLOSED"?" · P/L สุทธิ "+fmt(netR(t))+"R (ก่อนหักต้นทุน "+fmt(t.pnl_r)+"R)":""}</p>`+items.map(([l,v])=>`<div class="detail-item"><h4>${l}</h4><p>${v?esc(v):"—"}</p></div>`).join("");
+ $("detail-body").innerHTML=`<p class="muted">เวลาเข้า: ${new Date(t.opened_at).toLocaleString("th-TH")}${t.closed_at?" · เวลาปิด: "+new Date(t.closed_at).toLocaleString("th-TH"):""}<br>Fee: ${fmt(t.fee_amount||0)}${portfolio?" "+portfolio.currency:""}${t.status==="CLOSED"&&portfolio?" ≈ "+fmt(costR(t))+"R · P/L สุทธิ "+fmt(netR(t))+"R (ก่อนหัก Fee "+fmt(t.pnl_r)+"R)":""}</p>`+items.map(([l,v])=>`<div class="detail-item"><h4>${l}</h4><p>${v?esc(v):"—"}</p></div>`).join("");
  $("detail-modal").classList.remove("hidden");
 }
 $("close-detail").onclick=()=>$("detail-modal").classList.add("hidden");
@@ -238,7 +243,7 @@ function openEdit(id){
  const t=trades.find(x=>x.id===id);if(!t)return;
  editingId=id;
  $("edit-symbol").value=t.symbol;$("edit-side").value=t.side;
- $("edit-entry").value=t.entry_price;$("edit-stop").value=t.stop_price;$("edit-risk").value=t.risk_percent;$("edit-fee").value=t.fee_percent??0;$("edit-slip").value=t.slippage_percent??0;
+ $("edit-entry").value=t.entry_price;$("edit-stop").value=t.stop_price;$("edit-risk").value=t.risk_percent;$("edit-fee").value=t.fee_amount??0;
  $("edit-date").value=toLocalInput(t.opened_at);
  $("edit-exit").value=t.exit_price??"";
  $("edit-exit-wrap").classList.toggle("hidden",t.status!=="CLOSED");
@@ -260,14 +265,14 @@ $("save-edit").onclick=async()=>{
  if(!symbol){msg("กรุณาระบุ Symbol");return}
  if(!(e>0&&sl>0)||(side==="BUY"?sl>=e:sl<=e)){msg("BUY ต้องมี SL ต่ำกว่า Entry และ SELL ต้องมี SL สูงกว่า Entry");return}
  if(!(risk>0&&risk<=1)){msg("กฎข้อ 5: ความเสี่ยงต้องไม่เกิน 1% ต่อรายการ");return}
- const fee=Number($("edit-fee").value),slip=Number($("edit-slip").value);
- if(!(fee>=0&&fee<=5&&slip>=0&&slip<=5)){msg("ค่าธรรมเนียมและ Slippage ต้องอยู่ระหว่าง 0–5% ต่อฝั่ง");return}
+ const fee=Number($("edit-fee").value||0);
+ if(!(fee>=0)){msg("Fee ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป");return}
  const dateStr=$("edit-date").value,date=parseDT(dateStr);
  if(Number.isNaN(date.getTime())){msg(DT_HINT);return}
  const dateChanged=dateStr!==toLocalInput(t.opened_at);
  if(dateChanged&&[0,6].includes(date.getDay())){msg("กฎข้อ 7: ไม่อนุญาตให้ใช้วันเสาร์–อาทิตย์");return}
  const r=Math.abs(e-sl);
- const patch={symbol,side,entry_price:e,stop_price:sl,target_price:side==="BUY"?e+1.5*r:e-1.5*r,risk_percent:risk,fee_percent:fee,slippage_percent:slip,
+ const patch={symbol,side,entry_price:e,stop_price:sl,target_price:side==="BUY"?e+1.5*r:e-1.5*r,risk_percent:risk,fee_amount:fee,
   entry_reason:$("edit-reason").value.trim(),what_happened:$("edit-happened").value.trim(),
   lessons_learned:$("edit-lessons").value.trim(),to_improve:$("edit-improve").value.trim()};
  if(dateChanged)patch.opened_at=date.toISOString();
@@ -286,26 +291,30 @@ $("save-edit").onclick=async()=>{
  if(error){msg("บันทึกไม่สำเร็จ: "+error.message);return}
  $("edit-modal").classList.add("hidden");await loadTrades();
 };
-function openClose(id){closingId=id;$("exit-price").value="";$("close-date").value=localDate();$("what-happened").value="";$("lessons-learned").value="";$("to-improve").value="";$("close-preview").textContent="";$("modal").classList.remove("hidden")}
+function openClose(id){closingId=id;{const t0=trades.find(x=>x.id===id);$("close-fee").value=(t0&&Number(t0.fee_amount))||0}$("exit-price").value="";$("close-date").value=localDate();$("what-happened").value="";$("lessons-learned").value="";$("to-improve").value="";$("close-preview").textContent="";$("modal").classList.remove("hidden")}
 $("cancel-close").onclick=()=>$("modal").classList.add("hidden");
-$("exit-price").oninput=()=>{
+function closePreview(){
  const t=trades.find(x=>x.id===closingId),exit=Number($("exit-price").value);if(!t||!(exit>0))return;
  const r=Math.abs(Number(t.entry_price)-Number(t.stop_price)),move=t.side==="BUY"?exit-Number(t.entry_price):Number(t.entry_price)-exit;
- {const c=costR(t),n=move/r-c;$("close-preview").textContent=`ผลจำลอง: ${fmt(move/r)}R${c>0?` − ต้นทุน ${fmt(c)}R = สุทธิ ${fmt(n)}R`:""} · ผลต่อพอร์ต ${fmt(n*Number(t.risk_percent))}%`}
-};
+ const p=getPortfolio(),fee=Number($("close-fee").value)||0,c=p&&p.bal>0?fee/(p.bal*Number(t.risk_percent)/100):0,n=move/r-c;
+ $("close-preview").textContent=`ผลจำลอง: ${fmt(move/r)}R${c>0?` − Fee ${fmt(c)}R = สุทธิ ${fmt(n)}R`:""} · ผลต่อพอร์ต ${fmt(n*Number(t.risk_percent))}%`;
+}
+$("exit-price").oninput=closePreview;$("close-fee").oninput=closePreview;
 $("confirm-close").onclick=async()=>{
  const t=trades.find(x=>x.id===closingId),exit=Number($("exit-price").value);if(!t||!(exit>0))return;
+ const closeFee=Number($("close-fee").value||0);
+ if(!(closeFee>=0)){$("close-preview").textContent="Fee ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป";return}
  const closeDate=parseDT($("close-date").value);
  if(Number.isNaN(closeDate.getTime())){$("close-preview").textContent=DT_HINT;return}
  if(closeDate<new Date(t.opened_at)){$("close-preview").textContent="เวลาปิดต้องไม่ก่อนเวลาเข้าเทรด";return}
  const risk=Math.abs(Number(t.entry_price)-Number(t.stop_price)),move=t.side==="BUY"?exit-Number(t.entry_price):Number(t.entry_price)-exit,pnl=move/risk;
- const {error}=await client.from("trades").update({exit_price:exit,pnl_r:pnl,status:"CLOSED",closed_at:closeDate.toISOString(),what_happened:$("what-happened").value.trim(),lessons_learned:$("lessons-learned").value.trim(),to_improve:$("to-improve").value.trim()}).eq("id",closingId);
+ const {error}=await client.from("trades").update({exit_price:exit,pnl_r:pnl,status:"CLOSED",closed_at:closeDate.toISOString(),fee_amount:closeFee,what_happened:$("what-happened").value.trim(),lessons_learned:$("lessons-learned").value.trim(),to_improve:$("to-improve").value.trim()}).eq("id",closingId);
  if(error){$("close-preview").textContent="ผิดพลาด: "+error.message;return}
  $("modal").classList.add("hidden");await loadTrades();
 };
 $("refresh-btn").onclick=loadTrades;
 $("export-btn").onclick=()=>{
- const cols=["opened_at","closed_at","symbol","side","entry_price","stop_price","target_price","exit_price","risk_percent","pnl_r","net_r","fee_percent","slippage_percent","status","created_by_email","entry_reason","what_happened","lessons_learned","to_improve"];
+ const cols=["opened_at","closed_at","symbol","side","entry_price","stop_price","target_price","exit_price","risk_percent","pnl_r","net_r","fee_amount","status","created_by_email","entry_reason","what_happened","lessons_learned","to_improve"];
  const csv=[cols.join(","),...trades.map(t0=>{const t={...t0,net_r:t0.status==="CLOSED"?netR(t0):""};return cols.map(k=>'"'+String(t[k]??"").replace(/"/g,'""')+'"').join(",")})].join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="trading-journal.csv";a.click();URL.revokeObjectURL(a.href);
 };
