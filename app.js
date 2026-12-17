@@ -4,6 +4,13 @@ const { createClient } = supabase;
 const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentUser = null, trades = [], closingId = null, portfolio = null, portfolioError = "";
 const $ = id => document.getElementById(id);
+function showErr(m){
+ let b=document.getElementById("err-banner");
+ if(!b){b=document.createElement("div");b.id="err-banner";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99;background:#4a1620;color:#ffd1d8;padding:10px 16px;font:13px/1.5 sans-serif;border-top:1px solid #ff5d73";document.body.appendChild(b)}
+ b.textContent=m;
+}
+window.addEventListener("error",e=>{console.error(e.error||e.message);showErr("เกิดข้อผิดพลาดในสคริปต์: "+(e.message||"")+" — ตรวจสอบว่าอัปโหลด index.html, app.js, styles.css ครบและเป็นเวอร์ชันล่าสุด แล้วกด Ctrl+Shift+R")});
+window.addEventListener("unhandledrejection",e=>{console.error(e.reason);showErr("เกิดข้อผิดพลาด: "+((e.reason&&e.reason.message)||e.reason))});
 const pad2=n=>String(n).padStart(2,"0");
 // รูปแบบเวลา: วว/ดด/ปปปป ชช:นน (24 ชม.)
 const fmtDT=d=>`${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
@@ -48,10 +55,12 @@ $("logout-btn").onclick=async()=>{await client.auth.signOut();location.reload()}
 client.auth.onAuthStateChange((_event,session)=>{if(session) startApp(session.user); else showAuth()});
 async function boot(){const {data:{session}}=await client.auth.getSession(); if(session) startApp(session.user); else showAuth()}
 function showAuth(){$("auth-screen").classList.remove("hidden");$("app").classList.add("hidden")}
-async function startApp(user){currentUser=user;$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-email").textContent=user.email;await loadPortfolio();await loadTrades();subscribe()}
+async function startApp(user){currentUser=user;$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-email").textContent=user.email;try{await loadTrades()}catch(e){console.error(e);showErr("โหลดรายการเทรดไม่สำเร็จ: "+e.message)}
+ try{await loadPortfolio()}catch(e){console.error(e)}
+ subscribe()}
 async function loadTrades(){
   const {data,error}=await client.from("trades").select("*").order("opened_at",{ascending:false});
-  if(error){$("trade-message").textContent="โหลดข้อมูลไม่สำเร็จ: "+error.message;return}
+  if(error){$("trade-message").textContent="โหลดข้อมูลไม่สำเร็จ: "+error.message;showErr("โหลดข้อมูลเทรดไม่สำเร็จ: "+error.message);return}
   trades=data||[];render();
 }
 function subscribe(){client.channel("shared-trades").on("postgres_changes",{event:"*",schema:"public",table:"trades"},()=>loadTrades()).subscribe()}
