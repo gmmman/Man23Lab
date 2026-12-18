@@ -31,7 +31,6 @@
       <div class="brand"><div class="brand-mark small">M23</div><div><b>MAN23LAB</b><small>TRADING JOURNAL</small></div></div>
       <nav>
         <a class="nav-item active" href="#overview">▦ <span>ภาพรวม</span></a>
-        <a class="nav-item" href="#portfolio">◈ <span>เงินทุนพอร์ต</span></a>
         <a class="nav-item" href="#new-trade">＋ <span>บันทึกการเทรด</span></a>
         <a class="nav-item" href="#history">▤ <span>ประวัติการเทรด</span></a>
         <a class="nav-item" href="#rules">◎ <span>กฎกลยุทธ์ 8 ข้อ</span></a>
@@ -50,23 +49,8 @@
       <section id="overview" class="stats-grid">
         <article class="stat-card"><span>จำนวนเทรดทั้งหมด</span><strong id="total-trades">0</strong><small>รายการ</small></article>
         <article class="stat-card"><span>Win Rate</span><strong id="win-rate">0%</strong><small>จากรายการที่ปิดแล้ว</small></article>
-        <article class="stat-card"><span>กำไร / ขาดทุนสุทธิ</span><strong id="net-r">0.00R</strong><small>หน่วย R หลังหัก Fee</small></article>
+        <article class="stat-card"><span>กำไร / ขาดทุนสุทธิ</span><strong id="net-r">0.00R</strong><small>หน่วย R จำลอง</small></article>
         <article class="stat-card"><span>Max Drawdown</span><strong id="max-dd">0.00R</strong><small>จาก Equity Curve</small></article>
-      </section>
-
-      <section id="portfolio" class="panel portfolio-panel">
-        <div class="panel-heading"><div><h3>เงินทุนและการเติบโตของพอร์ต</h3></div><div class="history-actions"><span class="pill" id="pf-cur-pill">—</span><button id="capital-btn" class="secondary compact" type="button">ตั้งค่าเงินทุน</button></div></div>
-        <div id="portfolio-empty" class="portfolio-empty"><p id="portfolio-empty-text" class="muted"></p><button id="capital-empty-btn" class="primary" type="button">ใส่เงินทุนเริ่มต้น</button></div>
-        <div id="portfolio-body" class="hidden">
-          <div class="stats-grid">
-            <article class="stat-card"><span>เงินทุนเริ่มต้น</span><strong id="pf-initial">0.00</strong><small id="pf-initial-sub">USD</small></article>
-            <article class="stat-card"><span>ยอดพอร์ตปัจจุบัน</span><strong id="pf-balance">0.00</strong><small>หลังผลเทรดที่ปิดแล้ว (ทบต้นตาม Risk %)</small></article>
-            <article class="stat-card"><span>กำไร / ขาดทุน</span><strong id="pf-pl">0.00</strong><small id="pf-ret">0.00%</small></article>
-            <article class="stat-card"><span>Max Drawdown</span><strong id="pf-dd">0.00%</strong><small>จากยอดพอร์ตสูงสุด</small></article>
-          </div>
-          <div class="chart-wrap"><svg id="balance-chart" role="img" aria-label="Balance curve"></svg></div>
-          <p id="pf-cost" class="tiny"></p>
-        </div>
       </section>
 
       <section class="content-grid">
@@ -100,7 +84,6 @@
             <div class="field"><label>Entry (ราคาปิดแท่ง)</label><input id="entry" type="number" step="any" min="0" required placeholder="เช่น 95000"></div>
             <div class="field"><label>Stop Loss</label><input id="stop" type="number" step="any" min="0" required placeholder="ราคา SL"></div>
             <div class="field"><label>Risk (% ของพอร์ต)</label><input id="risk" type="number" min="0.1" max="1" step="0.1" value="1" required></div>
-            <div class="field"><label>Fee ค่าธรรมเนียมรวม (เงิน)</label><input id="fee" type="number" min="0" step="any" value="0" required></div>
             <div class="field"><label>เวลาเข้าเทรด</label><input id="trade-date" type="text" inputmode="numeric" maxlength="16" placeholder="วว/ดด/ปปปป ชช:นน" autocomplete="off" required><button type="button" class="now-btn" data-now="trade-date">ใช้เวลาปัจจุบัน</button></div>
             <div class="field checkbox-field"><label><input id="linreg" type="checkbox"> LinReg ยืนยันทิศทางแล้ว</label></div>
             <div class="field full-width"><label>1. เหตุผลในการเข้า Order</label><textarea id="entry-reason" rows="3" placeholder="เช่น สัญญาณที่เห็น, LinReg ยืนยันอย่างไร, แผนการเทรด"></textarea></div>
@@ -112,13 +95,12 @@
 
       <section id="history" class="panel history-panel">
         <div class="panel-heading"><div><h3>ประวัติการเทรด</h3></div><div class="history-actions"><button id="export-btn" class="secondary compact">Export CSV</button><button id="refresh-btn" class="secondary compact">รีเฟรช</button></div></div>
-        <div class="table-scroll"><table><thead><tr><th>วันเวลา</th><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP 1.5R</th><th>ผลลัพธ์</th><th>P/L สุทธิ (R)</th><th>ผู้บันทึก</th><th></th></tr></thead><tbody id="trade-rows"><tr><td colspan="10" class="empty">เข้าสู่ระบบเพื่อโหลดข้อมูล</td></tr></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>วันเวลา</th><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP 1.5R</th><th>ผลลัพธ์</th><th>P/L (R)</th><th>ผู้บันทึก</th><th></th></tr></thead><tbody id="trade-rows"><tr><td colspan="10" class="empty">เข้าสู่ระบบเพื่อโหลดข้อมูล</td></tr></tbody></table></div>
       </section>
       <footer>Man23Lab · Shared workspace · Simulation only</footer>
     </section>
   </main>
-  <div id="modal" class="modal hidden"><div class="modal-card"><h3>ปิดรายการจำลอง</h3><p class="muted">กรอกราคาปิด ระบบจะคำนวณผลลัพธ์เป็นหน่วย R</p><label>Exit Price</label><input id="exit-price" type="number" step="any"><label>เวลาปิดรายการ</label><input id="close-date" type="text" inputmode="numeric" maxlength="16" placeholder="วว/ดด/ปปปป ชช:นน" autocomplete="off"><button type="button" class="now-btn" data-now="close-date">ใช้เวลาปัจจุบัน</button><label>Fee ค่าธรรมเนียมรวม เข้า+ออก (เงิน)</label><input id="close-fee" type="number" min="0" step="any"><label>2. สิ่งที่เกิดขึ้น</label><textarea id="what-happened" rows="3" placeholder="ราคาไปทางไหน ชน TP/SL หรือปิดเอง"></textarea><label>3. สิ่งที่ได้เรียนรู้</label><textarea id="lessons-learned" rows="3" placeholder="ได้เรียนรู้อะไรจากเทรดนี้"></textarea><label>4. สิ่งที่ต้องแก้ไข</label><textarea id="to-improve" rows="3" placeholder="ครั้งหน้าจะปรับอะไร"></textarea><p id="close-preview" class="preview"></p><div class="auth-actions"><button id="confirm-close" class="primary">ยืนยันปิดรายการ</button><button id="cancel-close" class="secondary">ยกเลิก</button></div></div></div>
-  <div id="capital-modal" class="modal hidden"><div class="modal-card"><h3>ตั้งค่าเงินทุน</h3><p class="muted">กรอกเงินทุนเริ่มต้น ระบบจะคำนวณยอดพอร์ตจากผลเทรดที่ปิดแล้ว โดยใช้ Risk % ของแต่ละรายการ (ทบต้น) เงินทุนนี้ใช้ร่วมกันทั้ง workspace</p><label>เงินทุนเริ่มต้น</label><input id="capital-input" type="number" step="any" min="0" placeholder="เช่น 1000"><label>สกุลเงิน</label><select id="capital-currency"><option>USD</option><option>USDT</option><option>THB</option><option>EUR</option></select><p class="tiny">ค่า Fee ของแต่ละเทรดกรอกเป็นจำนวนเงินในสกุลเดียวกับพอร์ต (รวมค่าเข้าและออก) ตอนบันทึกหรือปิดรายการ ระบบจะนำไปหักจากยอดพอร์ตโดยตรง</p><p id="capital-message" class="message"></p><div class="auth-actions"><button id="save-capital" class="primary">บันทึก</button><button id="cancel-capital" class="secondary">ยกเลิก</button></div></div></div>
+  <div id="modal" class="modal hidden"><div class="modal-card"><h3>ปิดรายการจำลอง</h3><p class="muted">กรอกราคาปิด ระบบจะคำนวณผลลัพธ์เป็นหน่วย R</p><label>Exit Price</label><input id="exit-price" type="number" step="any"><label>เวลาปิดรายการ</label><input id="close-date" type="text" inputmode="numeric" maxlength="16" placeholder="วว/ดด/ปปปป ชช:นน" autocomplete="off"><button type="button" class="now-btn" data-now="close-date">ใช้เวลาปัจจุบัน</button><label>2. สิ่งที่เกิดขึ้น</label><textarea id="what-happened" rows="3" placeholder="ราคาไปทางไหน ชน TP/SL หรือปิดเอง"></textarea><label>3. สิ่งที่ได้เรียนรู้</label><textarea id="lessons-learned" rows="3" placeholder="ได้เรียนรู้อะไรจากเทรดนี้"></textarea><label>4. สิ่งที่ต้องแก้ไข</label><textarea id="to-improve" rows="3" placeholder="ครั้งหน้าจะปรับอะไร"></textarea><p id="close-preview" class="preview"></p><div class="auth-actions"><button id="confirm-close" class="primary">ยืนยันปิดรายการ</button><button id="cancel-close" class="secondary">ยกเลิก</button></div></div></div>
   <div id="delete-modal" class="modal hidden"><div class="modal-card"><h3>ลบรายการนี้?</h3><p id="delete-summary" class="muted"></p><p class="message">การลบไม่สามารถย้อนกลับได้ และสมาชิกทุกคนจะไม่เห็นรายการนี้อีก</p><p id="delete-message" class="message"></p><div class="auth-actions"><button id="confirm-delete" class="danger-btn">ยืนยันลบ</button><button id="cancel-delete" class="secondary">ยกเลิก</button></div></div></div>
   <div id="edit-modal" class="modal hidden"><div class="modal-card wide"><h3>แก้ไขบันทึกการเทรด</h3><p class="muted">แก้ไขแล้วระบบจะคำนวณ TP 1.5R และผลลัพธ์ (R) ใหม่ให้อัตโนมัติ</p>
 <div class="edit-grid">
@@ -127,7 +109,6 @@
 <div class="field"><label>Entry</label><input id="edit-entry" type="number" step="any" min="0"></div>
 <div class="field"><label>Stop Loss</label><input id="edit-stop" type="number" step="any" min="0"></div>
 <div class="field"><label>Risk (% ของพอร์ต)</label><input id="edit-risk" type="number" min="0.1" max="1" step="0.1"></div>
-<div class="field"><label>Fee ค่าธรรมเนียมรวม (เงิน)</label><input id="edit-fee" type="number" min="0" step="any"></div>
 <div class="field"><label>เวลาเข้าเทรด</label><input id="edit-date" type="text" inputmode="numeric" maxlength="16" placeholder="วว/ดด/ปปปป ชช:นน" autocomplete="off"><button type="button" class="now-btn" data-now="edit-date">ใช้เวลาปัจจุบัน</button></div>
 <div class="field" id="edit-exit-wrap"><label>Exit Price</label><input id="edit-exit" type="number" step="any" min="0"></div>
 <div class="field" id="edit-close-wrap"><label>เวลาปิดรายการ</label><input id="edit-close-date" type="text" inputmode="numeric" maxlength="16" placeholder="วว/ดด/ปปปป ชช:นน" autocomplete="off"><button type="button" class="now-btn" data-now="edit-close-date">ใช้เวลาปัจจุบัน</button></div>
