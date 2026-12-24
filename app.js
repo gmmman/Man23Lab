@@ -4,6 +4,7 @@ const { createClient } = supabase;
 const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentUser = null, trades = [], closingId = null;
 const $ = id => document.getElementById(id);
+const RR = 2; // อัตราส่วน Take Profit ต่อความเสี่ยง (1:2)
 function showErr(m){
  let b=document.getElementById("err-banner");
  if(!b){b=document.createElement("div");b.id="err-banner";b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99;background:#4a1620;color:#ffd1d8;padding:10px 16px;font:13px/1.5 sans-serif;border-top:1px solid #ff5d73";document.body.appendChild(b)}
@@ -107,8 +108,8 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function preview(){
  const e=Number($("entry").value),sl=Number($("stop").value),side=$("side").value;
  if(!(e>0&&sl>0)||(side==="BUY"?sl>=e:sl<=e)){$("trade-preview").textContent="ตรวจสอบ Entry และ SL: BUY ต้องมี SL ต่ำกว่า Entry และ SELL ต้องมี SL สูงกว่า Entry";return}
- const risk=Math.abs(e-sl),tp=side==="BUY"?e+1.5*risk:e-1.5*risk;
- $("trade-preview").textContent=`ระยะความเสี่ยง ${fmt(risk,4)} · Take Profit 1.5R = ${fmt(tp,4)} · ความเสี่ยงพอร์ต ${$("risk").value||1}%`;
+ const risk=Math.abs(e-sl),tp=side==="BUY"?e+RR*risk:e-RR*risk;
+ $("trade-preview").textContent=`ระยะความเสี่ยง ${fmt(risk,4)} · Take Profit ${RR}R = ${fmt(tp,4)} · ความเสี่ยงพอร์ต ${$("risk").value||1}%`;
  return {e,sl,tp};
 }
 ["entry","stop","side","risk"].forEach(id=>$(id).addEventListener("input",preview));
@@ -191,7 +192,7 @@ $("save-edit").onclick=async()=>{
  const dateChanged=dateStr!==toLocalInput(t.opened_at);
  if(dateChanged&&[0,6].includes(date.getDay())){msg("กฎข้อ 7: ไม่อนุญาตให้ใช้วันเสาร์–อาทิตย์");return}
  const r=Math.abs(e-sl);
- const patch={symbol,side,entry_price:e,stop_price:sl,target_price:side==="BUY"?e+1.5*r:e-1.5*r,risk_percent:risk,
+ const patch={symbol,side,entry_price:e,stop_price:sl,target_price:side==="BUY"?e+RR*r:e-RR*r,risk_percent:risk,
   entry_reason:$("edit-reason").value.trim(),what_happened:$("edit-happened").value.trim(),
   lessons_learned:$("edit-lessons").value.trim(),to_improve:$("edit-improve").value.trim()};
  if(dateChanged)patch.opened_at=date.toISOString();

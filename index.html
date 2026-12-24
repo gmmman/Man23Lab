@@ -64,7 +64,7 @@
             <li>ตรวจจับสัญญาณ Buy / Sell</li>
             <li>ใช้ Linear Regression (LinReg) ยืนยันสัญญาณ</li>
             <li>เข้าออเดอร์ที่ราคาปิดแท่งเทียน</li>
-            <li>กำหนด Take Profit ที่ 1.5R</li>
+            <li>กำหนด Take Profit ที่ 2R (RR 1:2)</li>
             <li>จำลอง Stop Loss และบริหารความเสี่ยง 1% ต่อเทรด</li>
             <li>หยุดเปิดรายการใหม่เมื่อแพ้ติดกัน 3 ครั้ง</li>
             <li>งดเปิดรายการใหม่ในวันเสาร์–อาทิตย์</li>
@@ -88,21 +88,21 @@
             <div class="field checkbox-field"><label><input id="linreg" type="checkbox"> LinReg ยืนยันทิศทางแล้ว</label></div>
             <div class="field full-width"><label>1. เหตุผลในการเข้า Order</label><textarea id="entry-reason" rows="3" placeholder="เช่น สัญญาณที่เห็น, LinReg ยืนยันอย่างไร, แผนการเทรด"></textarea></div>
           </div>
-          <div id="trade-preview" class="preview">กรอกราคา Entry และ Stop Loss เพื่อคำนวณ TP 1.5R</div>
+          <div id="trade-preview" class="preview">กรอกราคา Entry และ Stop Loss เพื่อคำนวณ TP 2R</div>
           <div class="form-footer"><p id="trade-message" class="message"></p><button class="primary" type="submit">บันทึก Paper Trade</button></div>
         </form>
       </section>
 
       <section id="history" class="panel history-panel">
         <div class="panel-heading"><div><h3>ประวัติการเทรด</h3></div><div class="history-actions"><button id="export-btn" class="secondary compact">Export CSV</button><button id="refresh-btn" class="secondary compact">รีเฟรช</button></div></div>
-        <div class="table-scroll"><table><thead><tr><th>วันเวลา</th><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP 1.5R</th><th>ผลลัพธ์</th><th>P/L (R)</th><th>ผู้บันทึก</th><th></th></tr></thead><tbody id="trade-rows"><tr><td colspan="10" class="empty">เข้าสู่ระบบเพื่อโหลดข้อมูล</td></tr></tbody></table></div>
+        <div class="table-scroll"><table><thead><tr><th>วันเวลา</th><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP 2R</th><th>ผลลัพธ์</th><th>P/L (R)</th><th>ผู้บันทึก</th><th></th></tr></thead><tbody id="trade-rows"><tr><td colspan="10" class="empty">เข้าสู่ระบบเพื่อโหลดข้อมูล</td></tr></tbody></table></div>
       </section>
       <footer>Man23Lab · Shared workspace · Simulation only</footer>
     </section>
   </main>
   <div id="modal" class="modal hidden"><div class="modal-card"><h3>ปิดรายการจำลอง</h3><p class="muted">กรอกราคาปิด ระบบจะคำนวณผลลัพธ์เป็นหน่วย R</p><label>Exit Price</label><input id="exit-price" type="number" step="any"><label>เวลาปิดรายการ</label><input id="close-date" type="text" inputmode="numeric" maxlength="16" placeholder="วว/ดด/ปปปป ชช:นน" autocomplete="off"><button type="button" class="now-btn" data-now="close-date">ใช้เวลาปัจจุบัน</button><label>2. สิ่งที่เกิดขึ้น</label><textarea id="what-happened" rows="3" placeholder="ราคาไปทางไหน ชน TP/SL หรือปิดเอง"></textarea><label>3. สิ่งที่ได้เรียนรู้</label><textarea id="lessons-learned" rows="3" placeholder="ได้เรียนรู้อะไรจากเทรดนี้"></textarea><label>4. สิ่งที่ต้องแก้ไข</label><textarea id="to-improve" rows="3" placeholder="ครั้งหน้าจะปรับอะไร"></textarea><p id="close-preview" class="preview"></p><div class="auth-actions"><button id="confirm-close" class="primary">ยืนยันปิดรายการ</button><button id="cancel-close" class="secondary">ยกเลิก</button></div></div></div>
   <div id="delete-modal" class="modal hidden"><div class="modal-card"><h3>ลบรายการนี้?</h3><p id="delete-summary" class="muted"></p><p class="message">การลบไม่สามารถย้อนกลับได้ และสมาชิกทุกคนจะไม่เห็นรายการนี้อีก</p><p id="delete-message" class="message"></p><div class="auth-actions"><button id="confirm-delete" class="danger-btn">ยืนยันลบ</button><button id="cancel-delete" class="secondary">ยกเลิก</button></div></div></div>
-  <div id="edit-modal" class="modal hidden"><div class="modal-card wide"><h3>แก้ไขบันทึกการเทรด</h3><p class="muted">แก้ไขแล้วระบบจะคำนวณ TP 1.5R และผลลัพธ์ (R) ใหม่ให้อัตโนมัติ</p>
+  <div id="edit-modal" class="modal hidden"><div class="modal-card wide"><h3>แก้ไขบันทึกการเทรด</h3><p class="muted">แก้ไขแล้วระบบจะคำนวณ TP 2R และผลลัพธ์ (R) ใหม่ให้อัตโนมัติ</p>
 <div class="edit-grid">
 <div class="field"><label>Symbol</label><input id="edit-symbol"></div>
 <div class="field"><label>ทิศทาง</label><select id="edit-side"><option value="BUY">BUY / LONG</option><option value="SELL">SELL / SHORT</option></select></div>
